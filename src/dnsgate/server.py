@@ -62,20 +62,20 @@ class Forwarder:
         self.upstream = upstream
         self.timeout = timeout
 
-    async def forward(self, data: bytes, via_tcp: bool) -> bytes:
+    async def forward(self, request: DNSRecord, data: bytes, via_tcp: bool) -> bytes:
         query = query_tcp if via_tcp else query_udp
-        return await query(data, self.upstream, self.timeout)
+        try:
+            return await query(data, self.upstream, self.timeout)
+        except (TimeoutError, OSError) as e:
+            log.warning("upstream failed for %s: %r", request.q.qname, e)
+            return servfail(request)
 
     async def handle(self, data: bytes, via_tcp: bool, client: str) -> bytes | None:
         try:
             request = DNSRecord.parse(data)
         except Exception:
             return None
-        try:
-            return await self.forward(data, via_tcp)
-        except (TimeoutError, OSError) as e:
-            log.warning("upstream failed for %s: %r", request.q.qname, e)
-            return servfail(request)
+        return await self.forward(request, data, via_tcp)
 
 
 class _UDPServer(asyncio.DatagramProtocol):

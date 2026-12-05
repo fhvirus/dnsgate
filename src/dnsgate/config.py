@@ -7,6 +7,7 @@ import yaml
 from pydantic import BaseModel
 
 from .classifier import Classifier
+from .fetch import Fetcher
 from .llm import LLMJudge
 from .policy import Policy, load_list, load_top_list
 from .store import Store
@@ -42,6 +43,13 @@ class LLMConfig(BaseModel):
     params: dict[str, Any] = {"temperature": 0, "response_format": {"type": "json_object"}}
 
 
+class FetchConfig(BaseModel):
+    enabled: bool = True
+    timeout_s: float = 3.0
+    max_bytes: int = 200_000
+    max_chars: int = 2000
+
+
 class Config(BaseModel):
     listen: str = "127.0.0.1:5353"
     upstream: str = "1.1.1.1:53"
@@ -58,6 +66,7 @@ class Config(BaseModel):
     mode: Literal["open", "hold", "closed"] = "hold"
     hold_timeout_ms: int = 1500
     llm: LLMConfig = LLMConfig()
+    fetch: FetchConfig = FetchConfig()
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
     categories: dict[str, str] = DEFAULT_CATEGORIES
     block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]
@@ -94,4 +103,18 @@ class Config(BaseModel):
             self.min_confidence,
             self.llm.params,
         )
-        return Classifier(judge, store, self.verdict_ttl_hours * 3600, self.llm.max_concurrency)
+        fetcher = None
+        if self.fetch.enabled:
+            fetcher = Fetcher(
+                parse_addr(self.upstream),
+                self.fetch.timeout_s,
+                self.fetch.max_bytes,
+                self.fetch.max_chars,
+            )
+        return Classifier(
+            judge,
+            store,
+            self.verdict_ttl_hours * 3600,
+            self.llm.max_concurrency,
+            fetcher.fetch if fetcher else None,
+        )

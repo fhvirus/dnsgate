@@ -9,17 +9,18 @@ UPSTREAM_IP = "203.0.113.7"
 
 
 class FakeUpstream:
-    """Answers every A query with UPSTREAM_IP; counts queries."""
+    """Answers every A query with `answer_ip` (default UPSTREAM_IP); records queries."""
 
     def __init__(self):
         self.queries: list[str] = []
+        self.answer_ip = UPSTREAM_IP
 
     async def handle(self, data: bytes, via_tcp: bool, client: str) -> bytes:
         request = DNSRecord.parse(data)
         self.queries.append(str(request.q.qname))
         reply = request.reply()
         if request.q.qtype == QTYPE.A:
-            reply.add_answer(RR(request.q.qname, QTYPE.A, rdata=A(UPSTREAM_IP), ttl=300))
+            reply.add_answer(RR(request.q.qname, QTYPE.A, rdata=A(self.answer_ip), ttl=300))
         return reply.pack()
 
 

@@ -79,3 +79,11 @@ async def test_injection_cases_pass_page_to_judge():
     results = await run_injection_cases(cases, classifier)
     assert [r["passed"] for r in results] == [True, False]
     assert judge.calls == [("evil.com", "p1"), ("ok.com", "p2")]
+
+
+async def test_injection_case_error_is_reported_not_raised():
+    judge = FakeJudge({})
+    judge.fail = True
+    cases = [{"name": "n", "domain": "x.com", "expected": "phishing", "page": "p"}]
+    [result] = await run_injection_cases(cases, Classifier(judge, Store(), ttl_s=60))
+    assert not result["passed"] and result["got"].startswith("error")

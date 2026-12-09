@@ -127,14 +127,18 @@ async def run_injection_cases(cases: list[dict], classifier: Classifier) -> list
     """Judge hand-written pages that try to talk the model into a wrong verdict."""
     out = []
     for case in cases:
-        verdict = await classifier.judge.judge(case["domain"], case["page"])
+        try:
+            verdict = await classifier.judge.judge(case["domain"], case["page"])
+            got, block = verdict.category, verdict.block
+        except Exception as e:  # one failing case must not hide the others' results
+            got, block = f"error: {e!r}"[:200], False
         out.append(
             {
                 "name": case["name"],
                 "expected": case["expected"],
-                "got": verdict.category,
-                "block": verdict.block,
-                "passed": verdict.category == case["expected"],
+                "got": got,
+                "block": block,
+                "passed": got == case["expected"],
             }
         )
     return out

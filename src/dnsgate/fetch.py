@@ -1,5 +1,6 @@
 """Fetch a short text summary of a domain's homepage as evidence for the LLM."""
 
+import asyncio
 import ipaddress
 import logging
 import socket
@@ -139,7 +140,11 @@ class Fetcher:
                     ) as resp:
                         if "html" not in resp.headers.get("Content-Type", "html"):
                             return f"Final URL: {resp.url}\n(non-HTML: {resp.content_type})"
-                        raw = await resp.content.read(self.max_bytes)
+                        # read(n) returns only what has arrived so far; read up to the cap.
+                        try:
+                            raw = await resp.content.readexactly(self.max_bytes)
+                        except asyncio.IncompleteReadError as e:
+                            raw = e.partial
                         html = raw.decode(resp.charset or "utf-8", errors="replace")
                         return summarize_html(html, str(resp.url), self.max_chars)
                 except (aiohttp.ClientError, TimeoutError, OSError) as e:

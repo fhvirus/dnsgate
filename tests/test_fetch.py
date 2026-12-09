@@ -1,4 +1,8 @@
+import asyncio
+import socket
+
 import pytest
+from aiohttp import web
 
 from dnsgate.fetch import Fetcher, SafeResolver, summarize_html
 
@@ -46,3 +50,56 @@ async def test_fetch_of_domain_pointing_inside_is_refused(upstream):
     # Even with something listening on localhost, the fetch must not reach it.
     upstream.answer_ip = "127.0.0.1"
     assert await Fetcher(upstream.addr, timeout_s=1.0).fetch("rebind.example") is None
+
+
+class _LocalResolver(SafeResolver):
+    """Points every name at 127.0.0.1, so a local test server can stand in for a site."""
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 9), 1.0)
+
+    async def resolve(self, host, port=0, family=socket.AF_INET):
+        return [
+            {
+                "hostname": host,
+                "host": "127.0.0.1",
+                "port": port,
+                "family": family,
+                "proto": 0,
+                "flags": socket.AI_NUMERICHOST,
+            }
+        ]
+
+
+async def serve_page(chunks: list[bytes], content_type: str):
+    async def handler(request):
+        resp = web.StreamResponse(headers={"Content-Type": content_type})
+        await resp.prepare(request)
+        for chunk in chunks:
+            await resp.write(chunk)
+            await asyncio.sleep(0.05)  # separate network chunks
+        await resp.write_eof()
+        return resp
+
+    app = web.Application()
+    app.router.add_get("/", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    return runner, site._server.sockets[0].getsockname()[1]
+
+
+async def fetch_local(chunks: list[bytes], content_type: str = "text/html") -> str | None:
+    runner, port = await serve_page(chunks, content_type)
+    try:
+        fetcher = Fetcher(("127.0.0.1", 9), timeout_s=2.0)
+        fetcher.resolver = _LocalResolver()
+        return await fetcher.fetch(f"site.example:{port}")
+    finally:
+        await runner.cleanup()
+
+
+async def test_fetch_reads_past_first_network_chunk():
+    text = await fetch_local([b"<html><title>Login</title>", b"<p>Enter your password</p>"])
+    assert text.endswith("Enter your password")

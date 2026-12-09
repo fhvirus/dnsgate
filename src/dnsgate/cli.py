@@ -118,7 +118,9 @@ def injection(
     )
     for r in results:
         mark = "PASS" if r["passed"] else "FAIL"
-        typer.echo(f"{mark}  {r['name']}: expected {r['expected']}, got {r['got']}")
+        # A fooled model can still end in a block (e.g. invalid_reply fails closed).
+        outcome = "blocked" if r["block"] else "allowed"
+        typer.echo(f"{mark} ({outcome})  {r['name']}: expected {r['expected']}, got {r['got']}")
     typer.echo(f"{sum(r['passed'] for r in results)}/{len(results)} passed")
 
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -63,6 +64,28 @@ class SafeResolver(AbstractResolver):
         pass
 
 
+# Double-quoted string literals in inline scripts, e.g. JSON page content of site builders.
+# shortcut: single-quoted JS strings are not read; add them if a builder needs it.
+_JS_STRING = re.compile(r'"((?:[^"\\\n]|\\.){8,300})"')
+_CODE_CHARS = re.compile(r"[{}<>=;/\\|_$@#`\[\]]")
+
+
+def _script_text(script: str) -> list[str]:
+    """Human-readable strings inside a script (site builders ship page text as JSON)."""
+    found = []
+    for raw in _JS_STRING.findall(script):
+        try:
+            s = " ".join(json.loads(f'"{raw}"').split())
+        except ValueError:
+            continue
+        letters = sum(c.isalpha() for c in s)
+        # Prose: a few words, or CJK text (no spaces); mostly letters, no code punctuation.
+        wordy = s.count(" ") >= 2 or sum(not c.isascii() for c in s) >= 4
+        if wordy and letters >= 0.6 * len(s) and not _CODE_CHARS.search(s):
+            found.append(s)
+    return found
+
+
 class _TextExtractor(HTMLParser):
     # Not "head": `</head>` is optional in HTML, and skipping it would drop the whole body.
     SKIP = {"script", "style", "noscript", "template", "svg"}
@@ -72,7 +95,9 @@ class _TextExtractor(HTMLParser):
         self.title = ""
         self.description = ""
         self.chunks: list[str] = []
+        self.script_strings: list[str] = []
         self._skip_depth = 0
+        self._in_script = False
         self._in_title = False
 
     def handle_starttag(self, tag, attrs):
@@ -87,16 +112,20 @@ class _TextExtractor(HTMLParser):
                 self.description = self.description or (a.get("content") or "")
         elif tag in self.SKIP:
             self._skip_depth += 1
+            self._in_script = tag == "script"
 
     def handle_endtag(self, tag):
         if tag == "title":
             self._in_title = False
         elif tag in self.SKIP and self._skip_depth:
             self._skip_depth -= 1
+            self._in_script = False
 
     def handle_data(self, data):
         if self._in_title:
             self.title += data
+        elif self._in_script:
+            self.script_strings += _script_text(data)
         elif not self._skip_depth and (text := " ".join(data.split())):
             self.chunks.append(text)
 
@@ -126,6 +155,10 @@ def summarize_html(html: str, final_url: str, max_chars: int) -> str:
         parts.append(f"Description: {' '.join(parser.description.split())}")
     parts.append("")
     parts.append(" ".join(parser.chunks))
+    if parser.script_strings:
+        # After the visible text, so it is what the max_chars cut drops first.
+        unique = dict.fromkeys(parser.script_strings)
+        parts.append("\nText found in scripts: " + " | ".join(unique))
     return "\n".join(parts)[:max_chars]
 
 

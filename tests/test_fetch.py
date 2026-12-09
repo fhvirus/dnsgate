@@ -23,6 +23,18 @@ def test_summarize_html_keeps_visible_text_only():
     assert "token" not in text and "color" not in text and "enable js" not in text
 
 
+def test_summarize_html_reads_page_text_shipped_as_json():
+    # Excerpt of a real phishing page on a site builder: the text only exists inside a script.
+    html = (
+        '<html><body><script>window.__DATA__ = {"plan":{"password_protection":false},'
+        '"ops":[{"insert":"Sign in to access AT\\u0026T Mail "},{"insert":"\\n"}],'
+        '"css":"display: none; color: red","msg":"\\u8acb\\u8f38\\u5165\\u5bc6\\u78bc"};'
+        "</script></body></html>"
+    )
+    text = summarize_html(html, "https://x.weeblysite.com/", 2000)
+    assert text.endswith("Text found in scripts: Sign in to access AT&T Mail | 請輸入密碼")
+
+
 def test_summarize_html_without_closing_head_keeps_body():
     html = "<html><head><title>Login</title><body><h1>Enter your password</h1>"
     assert summarize_html(html, "u", 2000).endswith("Enter your password")

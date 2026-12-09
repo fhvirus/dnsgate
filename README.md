@@ -11,6 +11,7 @@ client ──DNS──▶ gateway ──▶ policy ──hit──▶ allow / bl
                               ▼
                         classifier (dedup by hostname, bounded concurrency)
                           fetch homepage text (SSRF-safe) ─▶ LLM (your system prompt)
+                          + readable strings from inline scripts
                               │
                         verdict cache (SQLite, TTL) ◀── later queries hit here
 ```
@@ -80,10 +81,10 @@ can register fresh domains whenever they like.
 
 | Attack | Mitigation | Status |
 |---|---|---|
-| Fresh domain no blocklist knows yet | LLM classifies unknown eTLD+1 | done, accuracy not yet measured |
+| Fresh domain no blocklist knows yet | LLM classifies unknown hostnames; page text includes readable strings from inline scripts, where site builders ship content as JSON | done, accuracy not yet measured |
 | Prompt injection in page text | random per-request fence, page declared untrusted; block derived from category + `min_confidence`, not from a model "block" field | done; `dnsgate injection` cases, results not yet recorded |
 | Slow or broken page so the first visit passes (`hold` allows after `hold_timeout_ms`, `open` always allows first) | 30 s TTL on unverdicted answers; `closed` mode blocks instead | **gap**: first visit leaks in `open`/`hold` |
-| Cloaking: clean page for our fetcher (by IP, UA, referrer, JS-only content) | browser UA; LLM can still judge the name when the page says little | **gap**; fetcher IP is the gateway's and no JS runs |
+| Cloaking: clean page for our fetcher (by IP, UA, referrer, JS-only content) | browser UA; LLM can still judge the name when the page says little; readable strings from inline scripts cover builders that ship content as JSON | **gap**; fetcher IP is the gateway's and no JS runs |
 | Bait-and-switch: benign while classified, malicious afterwards | verdict TTL (`verdict_ttl_hours`, 24 h) | **gap** within the TTL |
 | SSRF / DNS rebinding: domain points at an internal IP so the gateway reads an internal page and sends it to the LLM | fetcher resolves via upstream, refuses private/loopback/link-local addresses | done |
 | Exploiting the fetcher (malicious HTML, huge bodies) | no JS execution, `max_bytes`/`max_chars`/timeouts | done (aiohttp parser is the remaining surface) |

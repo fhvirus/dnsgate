@@ -21,7 +21,7 @@ top_list_size: 10000
 #   closed - block until a verdict says otherwise
 # Answers allowed before a verdict get a 30 s TTL so clients pick up the verdict soon.
 mode: hold
-hold_timeout_ms: 1500
+hold_timeout_ms: 6000
 verdict_ttl_hours: 24
 
 llm:
@@ -36,7 +36,7 @@ llm:
 
 fetch:                        # homepage text given to the LLM as (untrusted) evidence
   enabled: true
-  timeout_s: 3.0
+  timeout_s: 10.0
   max_bytes: 200000
   max_chars: 2000
 
@@ -54,7 +54,7 @@ categories:
   gambling: online casinos, sports betting, lotteries
   suspicious: no clear content but signs of abuse (random-looking name, parked, cloaked)
 
-block_categories: [phishing, malware, ads_tracking, adult, gambling]
+block_categories: [phishing, malware, ads_tracking, adult, gambling, suspicious]
 min_confidence: 0.6           # LLM verdicts below this confidence never block
 
 admin:                        # read-only web page: query log, blocks and LLM explanations

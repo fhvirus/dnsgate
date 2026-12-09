@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import sqlite3
 import time
 from collections.abc import Awaitable, Callable
 from typing import Protocol
@@ -53,16 +54,19 @@ class Classifier:
         page = await self.fetch(domain) if self.fetch else None
         return await self.judge.judge(domain, page)
 
+    def _back_off(self, domain: str) -> None:
+        now = time.monotonic()
+        # Drop expired backoffs so the dict only holds the last retry_after_s of failures.
+        self.failed_until = {d: t for d, t in self.failed_until.items() if t > now}
+        self.failed_until[domain] = now + self.retry_after_s
+
     async def _run(self, domain: str) -> Verdict | None:
         async with self.semaphore:
             try:
                 verdict = await self.classify(domain)
             except Exception as e:
                 log.warning("classification failed for %s: %r", domain, e)
-                now = time.monotonic()
-                # Drop expired backoffs so the dict only holds the last retry_after_s of failures.
-                self.failed_until = {d: t for d, t in self.failed_until.items() if t > now}
-                self.failed_until[domain] = now + self.retry_after_s
+                self._back_off(domain)
                 return None
         ttl_s = self.ttl_s
         if verdict.category == INVALID_REPLY:
@@ -70,7 +74,13 @@ class Classifier:
             # retry within the hour instead of keeping a legitimate site blocked all day.
             ttl_s = min(ttl_s, INVALID_REPLY_TTL_S)
             log.warning("invalid LLM reply for %s, blocked for %.0f s", domain, ttl_s)
-        self.store.put_verdict(verdict, ttl_s)
+        try:
+            self.store.put_verdict(verdict, ttl_s)
+        except sqlite3.Error as e:
+            # Still answer with the verdict; the backoff stops a paid LLM call on every query
+            # while the database cannot be written (read-only file, locked, disk full).
+            log.warning("could not store verdict for %s: %r", domain, e)
+            self._back_off(domain)
         log.info(
             "verdict %s: %s block=%s conf=%.2f (%s)",
             domain,

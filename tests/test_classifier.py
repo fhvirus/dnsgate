@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 
 import pytest
 
@@ -31,6 +32,20 @@ async def test_failure_is_not_cached_and_backs_off():
     assert await classifier.submit("example.com") is None
     assert store.get_verdict("example.com") is None
     assert classifier.submit("example.com") is None  # in backoff: no new LLM call
+    assert len(judge.calls) == 1
+
+
+async def test_unwritable_database_still_returns_verdict_without_paying_again():
+    def readonly(*_):
+        raise sqlite3.OperationalError("attempt to write a readonly database")
+
+    judge = FakeJudge({"evil.com": ("phishing", True)})
+    store = Store()
+    store.put_verdict = readonly
+    classifier = Classifier(judge, store, ttl_s=60, retry_after_s=60)
+    verdict = await classifier.submit("evil.com")
+    assert verdict.block
+    assert classifier.submit("evil.com") is None  # backing off, no second LLM call
     assert len(judge.calls) == 1
 
 

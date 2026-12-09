@@ -3,6 +3,7 @@
 import json
 import logging
 import secrets
+import sqlite3
 import time
 from typing import Any
 
@@ -88,13 +89,16 @@ class LLMJudge:
         )
         latency_ms = (time.perf_counter() - start) * 1000
         if resp.usage is not None:
-            self.store.log_usage(
-                domain,
-                self.model,
-                resp.usage.prompt_tokens,
-                resp.usage.completion_tokens,
-                latency_ms,
-            )
+            try:
+                self.store.log_usage(
+                    domain,
+                    self.model,
+                    resp.usage.prompt_tokens,
+                    resp.usage.completion_tokens,
+                    latency_ms,
+                )
+            except sqlite3.Error as e:  # the verdict is already paid for: keep it
+                log.warning("token usage write failed: %r", e)
         try:
             category, confidence, reason = parse_reply(
                 resp.choices[0].message.content or "", self.categories

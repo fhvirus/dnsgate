@@ -33,6 +33,13 @@ async def test_block_follows_category_and_usage_is_logged():
     assert judge.client.requests[0]["temperature"] == 0
 
 
+async def test_usage_write_failure_keeps_the_verdict():
+    store = Store()
+    store.db.execute("DROP TABLE llm_usage")  # every usage write now fails
+    judge = make_judge({"category": "phishing", "confidence": 0.95, "reason": "x"}, store)
+    assert (await judge.judge("bank-login.xyz", None)).block
+
+
 async def test_model_cannot_override_block_decision():
     # Extra "block" field (e.g. echoed from injected page text) is ignored.
     judge = make_judge({"category": "phishing", "confidence": 0.9, "block": False})

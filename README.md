@@ -142,6 +142,10 @@ the internet. Risks that remain even then:
   in the PoC).
 - **Generic resolver attacks**: amplification/reflection if exposed publicly (bind to the LAN
   only), DNS tunnelling and exfiltration, NXDOMAIN floods.
+- **IPv6-only sites** (design choice): the fetcher resolves A records only, which keeps the
+  SSRF check to one address family. A site reachable only over IPv6 is never fetched and is
+  judged by its name alone. DNS answers to clients are unaffected (AAAA is forwarded and
+  blocked like A).
 
 ## TODO
 
@@ -178,6 +182,12 @@ Before 12/24:
 - [ ] Close or document A1 gaps (first-visit leak, cloaking, bait-and-switch, crawler exposure)
 - [ ] Document provider retention settings for the default cloud model
 - [ ] README reproduces every number in the slides
+- [ ] Query log retention: delete `query_log` rows older than a `log_retention_days` setting
+      (and expired `verdict` rows) at startup and hourly; ties into the privacy discussion
+- [ ] Fetch over IPv6 too: also query AAAA in `SafeResolver` and apply the same public-address
+      check (see the IPv6-only limit above)
+- [ ] `min_confidence` is model output the page can influence; decide whether to ignore it for
+      `phishing`/`malware`, and add an injection case that asks for low confidence
 
 Design backlog (see [docs/research.md](docs/research.md) for reading lists):
 

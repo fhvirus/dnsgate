@@ -42,6 +42,7 @@ class SafeResolver(AbstractResolver):
         except ValueError:
             packet = DNSRecord.question(host, "A").pack()
             response = DNSRecord.parse(await query_udp(packet, self.upstream, self.timeout))
+            # shortcut: IPv4 only, IPv6-only sites are judged by name; add AAAA when needed.
             addrs = [str(rr.rdata) for rr in response.rr if rr.rtype == QTYPE.A]
         public = [a for a in addrs if ipaddress.ip_address(a).is_global]
         if not public:

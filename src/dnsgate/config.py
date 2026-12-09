@@ -27,7 +27,9 @@ DEFAULT_CATEGORIES = {
 
 DEFAULT_SYSTEM_PROMPT = """You are a DNS security filter for a home and campus network.
 Given a domain name and, when available, text from its homepage, decide what kind of
-site it is. Be conservative: well-known legitimate services are benign."""
+site it is. Be conservative: well-known legitimate services are benign.
+A name that merely resembles a brand is suspicious; call it phishing only when the
+page imitates that brand or asks for credentials or payment."""
 
 
 def parse_addr(value: str, default_port: int = 53) -> tuple[str, int]:

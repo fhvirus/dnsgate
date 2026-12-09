@@ -117,7 +117,8 @@ class Policy:
         # Per hostname, not per registrable domain: user sites on a builder the PSL doesn't
         # list (x.weeblysite.com) would otherwise share one verdict, and the LLM would judge
         # the builder's homepage instead of the site.
-        verdict = self.store.get_verdict(domain)
+        # A `*.<registrable>` verdict exists once that domain used up its hostname budget.
+        verdict = self.store.get_verdict(domain) or self.store.get_verdict(f"*.{reg}")
         if verdict is not None:
             return Decision("block" if verdict.block else "allow", f"cache:{verdict.category}")
         return None

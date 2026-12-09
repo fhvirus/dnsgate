@@ -49,6 +49,20 @@ async def test_unwritable_database_still_returns_verdict_without_paying_again():
     assert len(judge.calls) == 1
 
 
+async def test_hostnames_beyond_budget_share_one_verdict():
+    judge = FakeJudge({"evil.com": ("phishing", True)})
+    store = Store()
+    classifier = Classifier(judge, store, ttl_s=60, max_hostnames=2)
+    for name in ("a.evil.com", "b.evil.com", "c.evil.com", "d.evil.com"):
+        if Policy(store).lookup(name) is None:  # as the gateway does: cache first
+            await classifier.submit(name)
+    # Two hostnames on their own, then one call for the registrable domain, shared.
+    assert [c[0] for c in judge.calls] == ["a.evil.com", "b.evil.com", "evil.com"]
+    assert store.get_verdict("*.evil.com").block
+    assert Policy(store).lookup("e.evil.com").reason == "cache:phishing"
+    assert Policy(store).lookup("a.evil.com").reason == "cache:benign"  # own verdict first
+
+
 async def test_expired_backoffs_are_dropped():
     judge = FakeJudge({})
     judge.fail = True

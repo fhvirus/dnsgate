@@ -23,13 +23,45 @@ Decision order for a query:
 3. names outside the public DNS (`.lan`, `.arpa`, ...) are allowed
 4. registrable domain (eTLD+1, PSL private suffixes included so `x.github.io` is its own site)
    in the `top_list` → allow
-5. cached LLM verdict for the full hostname (each `x.weeblysite.com` user site is judged on its
-   own: a builder missing from the PSL would otherwise share one verdict for all its sites)
+5. cached LLM verdict for the full hostname, else the shared `*.<registrable>` verdict (see
+   [Hostnames vs registrable domain](#hostnames-vs-registrable-domain))
 6. unknown → classify according to `mode`:
    `open` (allow, classify in background), `hold` (wait up to `hold_timeout_ms`), `closed` (block)
 
 The LLM only picks a **category**; whether that blocks is decided by `block_categories` and
 `min_confidence` in the config, so text on a page cannot talk the model into "block: false".
+
+### Hostnames vs registrable domain
+
+**Decision.** The LLM judges, and the cache stores, the **full hostname**, up to
+`MAX_HOSTNAMES_PER_DOMAIN` (10, in `classifier.py`) distinct hostnames per registrable domain
+per verdict TTL. Beyond that, further hostnames share one verdict stored as `*.<registrable>`,
+judged on the registrable domain's own name and homepage. A hostname's own verdict always
+wins over the shared one.
+
+**Why per hostname.** Site builders missing from the PSL private section collapse to one
+registrable domain: a fake AT&T Mail login at `<random>.weeblysite.com` was judged as
+`weeblysite.com` (Weebly's front page) and allowed, and every Weebly site would have shared
+that verdict. See [docs/case-studies.md](docs/case-studies.md).
+
+**Why a budget.** Without it, a page that loads `r1.evil.com` … `r1000.evil.com` costs 1000
+fetches and paid LLM calls, which on a free tier uses up the rate limit, after which every
+unknown domain is allowed (`classify-error`). With it, one registrable domain costs at most
+11 calls per TTL.
+
+**Limitations.**
+- Once a registrable domain has used its budget, new hostnames get the shared verdict. For a
+  busy site builder (many Weebly sites visited in a day on a campus) that is the builder's
+  front page, usually benign: a phishing site there visited after the budget is allowed, as
+  before this change.
+- Campaigns that give each victim their own subdomain: the first 10 are judged one by one,
+  each first visit depending on the hold timeout; after that the shared verdict applies,
+  which catches them only if the registrable domain's own page or name looks malicious.
+- `www.x.com` and `x.com` count as two hostnames, and both are classified.
+- Full hostnames reach the LLM provider (see A2 below).
+- An attacker with many registrable domains still costs one budget each; per-client rate
+  limits are under discussion.
+- The budget is counted in memory: it resets on restart.
 
 ## Quick start
 
@@ -142,7 +174,8 @@ that remain:
 - **Abusive LAN clients.** Anyone who can query the resolver can send random unknown domains,
   and each one costs a fetch and a paid LLM call (cost DoS). The cost comes from our method, so
   under the scope rule it may belong in scope. Today concurrency is capped at
-  `llm.max_concurrency` but the queue and token spend are unbounded.
+  `llm.max_concurrency` and each registrable domain at 11 calls per TTL (see "Hostnames vs
+  registrable domain"), but random registrable domains are not capped.
 - **Users bypassing policy** (kids, students): DoH/DoT, VPNs, hardcoded resolvers, raw IPs.
 - **User privacy against the admin**: `query_log` stores client IP, domain and time, i.e. each
   user's browsing history, readable by whoever runs the gateway. Open: retention period,

@@ -7,6 +7,7 @@ from html import escape
 from aiohttp import web
 
 from .gateway import PROVISIONAL_REASONS
+from .policy import registrable
 from .store import Store
 
 # Allowed without an LLM verdict: no classifier, still pending, hold timed out, LLM failed.
@@ -98,7 +99,9 @@ def make_app(
             if reason.startswith(("llm:", "cache:")):
                 if domain not in explanations:
                     hit = store.db.execute(
-                        "SELECT confidence, reason FROM verdict WHERE domain = ?", (domain,)
+                        "SELECT confidence, reason FROM verdict WHERE domain IN (?, ?)"
+                        " ORDER BY domain LIKE '*.%'",  # the hostname's own verdict first
+                        (domain, f"*.{registrable(domain)}"),
                     ).fetchone()
                     explanations[domain] = (f"{hit[0]:.2f}", hit[1]) if hit else ("", "")
                 confidence, explanation = explanations[domain]

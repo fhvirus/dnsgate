@@ -61,7 +61,9 @@ compared with outcomes; measuring calibration on the labelled dataset is a TODO.
   (A2) in the README.
 - **LLM calls:** every unknown hostname is its own call and cache entry, so `www.x.com` and
   `x.com` are judged separately. Top list and blocklists still stop popular and ad domains
-  before the LLM. Not yet measured on real browsing.
+  before the LLM. Not yet measured on real browsing. Capped afterwards at 10 hostnames per
+  registrable domain per TTL, then one shared verdict, so random subdomains cannot run up
+  the bill; see "Hostnames vs registrable domain" in the README for what that gives up.
 - **Script strings:** on JavaScript-only pages (wix.com, youtube.com) they add some noise,
   e.g. error messages. On pages with visible text they are cut off by `max_chars`, since they
   come last. Effect on false positives not yet measured.

@@ -68,12 +68,13 @@ unknown domain is allowed (`classify-error`). With it, one registrable domain co
 ```sh
 uv sync
 uv run python eval/build_dataset.py   # optional: Tranco, OISD and an eval set into lists/, eval/data/
-$EDITOR policy.yaml                   # set llm.model / llm.base_url, lists, mode, categories
-export OPENAI_API_KEY=...             # or whatever llm.api_key_env names
-uv run dnsgate serve -c policy.yaml
+cp dnsgate.example.yaml dnsgate.yaml  # this machine's settings: set llm.model, admin.password
+echo 'OPENAI_API_KEY=...' > .env && chmod 600 .env   # or the variable llm.api_key_env names
+$EDITOR policy.yaml                   # optional: lists, mode, categories, block_categories
+uv run --env-file .env dnsgate serve
 dig @127.0.0.1 -p 5300 example.com
-# admin page (query log, blocks and LLM explanations): http://127.0.0.1:8053/, password from
-# admin.password in policy.yaml (any username)
+# admin page (query log, blocks, LLM confidence and explanations): http://127.0.0.1:8053/,
+# any username, password from admin.password in dnsgate.yaml
 ```
 
 Give clients dnsgate as their **only** DNS server, and keep `hold_timeout_ms` under their
@@ -81,11 +82,26 @@ DNS timeout (glibc gives up on a server after 5 s, Windows after about 1 s). A c
 times out moves on to its next DNS server, so a second, unfiltered resolver (DHCP often hands
 out two) would answer exactly the domains still being checked.
 
+### Configuration files
+
+| File | In git | Holds |
+|---|---|---|
+| `dnsgate.yaml` | no (copy of `dnsgate.example.yaml`) | **deployment**, i.e. this machine: `listen`, `upstream`, `db`, `llm` (endpoint, model, key variable), `fetch`, `admin` (address, password), and `policy:`, the path of the policy file |
+| `policy.yaml` | yes | **policy**, i.e. what gets blocked: `allow`, `block`, `blocklists`, `top_list`, `mode`, `hold_timeout_ms`, `verdict_ttl_hours`, `system_prompt`, `categories`, `block_categories`, `min_confidence` |
+| `.env` | no | secrets: the LLM API key |
+| `dnsgate.db`, `lists/`, `eval/data/` | no | runtime data: verdicts, query log, token usage; downloaded lists |
+
+Every command reads `dnsgate.yaml` from the current directory; `-c PATH` picks another
+deployment file. The `policy:` path is relative to the deployment file, so several policies
+(e.g. a stricter `family.yaml`) can sit side by side and one line switches between them. A key
+in the wrong file is an error. Without a `dnsgate.yaml`, commands fall back to `policy.yaml`
+alone as the full config (the old single-file layout) and say so.
+
 Any OpenAI-compatible endpoint works (`llm.base_url`); provider-specific request options go in
 `llm.params`. Without `llm.model` the gateway is a plain list-based filter.
 
-Gemini (free tier) through its OpenAI-compatible endpoint, with `GEMINI_API_KEY=...` in `.env`
-(git-ignored; `chmod 600 .env`) and every command run as `uv run --env-file .env dnsgate ...`:
+Gemini (free tier) through its OpenAI-compatible endpoint, with `GEMINI_API_KEY=...` in `.env`;
+`dnsgate.example.yaml` has these lines commented out:
 
 ```yaml
 llm:
@@ -96,15 +112,40 @@ llm:
 
 Free-tier prompts may be used by the provider; see the threat model (A2).
 
-Other commands:
+### Commands
 
 | Command | Purpose |
 |---|---|
-| `dnsgate classify DOMAIN` | one-off verdict, bypassing lists and cache |
-| `dnsgate clear [--verdicts-only]` | empty the database (verdicts, query log, token usage); `--verdicts-only` re-classifies everything but keeps the logs |
+| `dnsgate serve` | run the gateway (DNS on `listen`, admin page if `admin.password` is set) |
+| `dnsgate classify DOMAIN` | one-off verdict, bypassing lists and cache; stores nothing |
+| `dnsgate clear [--verdicts-only]` | empty the database; see below |
 | `dnsgate eval eval/data/dataset.csv` | precision / recall / FPR, LLM latency and token usage over a labelled `domain,label` CSV |
 | `dnsgate injection eval/injection_cases.yaml` | whether prompt-injection pages flip the verdict |
 | `dnsgate bench DOMAINS --server HOST:PORT` | DNS latency of a running server (run against the gateway and the upstream to compare) |
+
+Commands that call the LLM need the key: run them as `uv run --env-file .env dnsgate ...`, or
+set `UV_ENV_FILE=.env` once in your shell.
+
+### Clearing the cache
+
+```sh
+uv run dnsgate clear --verdicts-only   # forget LLM verdicts, keep the query log and token usage
+uv run dnsgate clear                   # empty everything: verdicts, query log, token usage
+```
+
+- **What it clears:** the tables in the database at `db:` of the deployment file
+  (`-c PATH` for another one). It empties the tables rather than deleting the file, so it is
+  safe while `serve` runs; the next query for each domain is classified again.
+- **When to use `--verdicts-only`:** after changing the model, the prompt, `categories` or the
+  fetcher, so old verdicts don't hide the change (they would otherwise stay for
+  `verdict_ttl_hours`). Also after changing `block_categories` or `min_confidence`: each
+  cached verdict stores its own block decision, so without a clear the change applies only
+  to new verdicts.
+- **What it does not clear:** state kept in memory by a running `serve`: the 60 s retry pause
+  after a failed LLM call and the per-domain hostname budget. Restart `serve` to reset those.
+- **Run it as the database's owner** (or a user with write access to it and its folder):
+  SQLite creates `dnsgate.db-wal`/`-shm` next to it, and a copy owned by someone else makes the
+  database read-only for the owner.
 
 ## Threat model
 
@@ -154,10 +195,10 @@ can register fresh domains whenever they like.
 
 **Admin page** (built, read-only). Meant to be reachable only by the DNS admin, so set up
 correctly it adds no surface reachable by LAN clients or the internet. Today: binds to
-`127.0.0.1:8053`, disabled unless `admin.password` is set, HTTP Basic auth with a
-constant-time password check, every cell HTML-escaped, no state-changing requests. Risks
-that remain:
-- **Misconfiguration**: bound to `0.0.0.0`, or the example password `demo` left in place.
+`127.0.0.1:8053`, disabled unless `admin.password` is set (in the git-ignored `dnsgate.yaml`,
+so the password is not committed), HTTP Basic auth with a constant-time password check,
+every cell HTML-escaped, no state-changing requests. Risks that remain:
+- **Misconfiguration**: bound to `0.0.0.0`, or a weak password such as a demo value left in place.
   Basic auth over plain HTTP sends the password in clear text, so keep it on localhost or a
   trusted management network.
 - **Attacker-controlled data in the UI**: domain names and the LLM's explanation (which page

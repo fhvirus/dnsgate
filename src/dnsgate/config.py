@@ -15,6 +15,22 @@ from .store import Store
 
 log = logging.getLogger(__name__)
 
+# Keys of the policy file (what gets blocked); everything else is deployment (this machine).
+POLICY_KEYS = {
+    "allow",
+    "block",
+    "blocklists",
+    "top_list",
+    "top_list_size",
+    "mode",
+    "hold_timeout_ms",
+    "verdict_ttl_hours",
+    "system_prompt",
+    "categories",
+    "block_categories",
+    "min_confidence",
+}
+
 DEFAULT_CATEGORIES = {
     "benign": "legitimate site with no harmful content",
     "phishing": "credential or payment harvesting, brand impersonation, scams, fake shops",
@@ -96,7 +112,19 @@ class Config(BaseModel):
 
     @classmethod
     def load(cls, path: Path) -> "Config":
+        """Deployment file, plus the policy file its `policy:` key names (relative to it).
+
+        Without `policy:` the file holds everything (the old single-file layout).
+        """
         data = yaml.safe_load(path.read_text()) or {}
+        if policy_file := data.pop("policy", None):
+            policy_path = path.parent / policy_file
+            policy = yaml.safe_load(policy_path.read_text()) or {}
+            if misplaced := sorted(set(data) & POLICY_KEYS):
+                raise ValueError(f"{path}: policy keys {misplaced} belong in {policy_path}")
+            if unknown := sorted(set(policy) - POLICY_KEYS):
+                raise ValueError(f"{policy_path}: not policy keys: {unknown}")
+            data |= policy
         return cls.model_validate(data)
 
     def build_policy(self, store: Store) -> Policy:

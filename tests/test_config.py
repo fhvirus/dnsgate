@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -31,3 +33,34 @@ def test_setup_warnings(monkeypatch):
     assert "TEST_KEY is not set" in cfg.setup_warnings()[0]
     monkeypatch.setenv("TEST_KEY", "k")
     assert cfg.setup_warnings() == []
+
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def test_shipped_example_and_policy_load_together():
+    cfg = Config.load(REPO / "dnsgate.example.yaml")
+    assert cfg.listen == "127.0.0.1:5300"  # from the deployment file
+    assert "suspicious" in cfg.block_categories  # from policy.yaml
+
+
+def test_policy_path_is_relative_to_the_deployment_file(tmp_path):
+    (tmp_path / "rules").mkdir()
+    (tmp_path / "rules/family.yaml").write_text("block: [casino.example]\nmode: closed\n")
+    (tmp_path / "dnsgate.yaml").write_text("policy: rules/family.yaml\nlisten: 0.0.0.0:53\n")
+    cfg = Config.load(tmp_path / "dnsgate.yaml")
+    assert (cfg.block, cfg.mode, cfg.listen) == (["casino.example"], "closed", "0.0.0.0:53")
+
+
+@pytest.mark.parametrize(
+    ("deployment", "policy", "error"),
+    [
+        ("policy: p.yaml\nmode: open\n", "", "belong in"),  # policy key in deployment file
+        ("policy: p.yaml\n", "listen: 0.0.0.0:53\n", "not policy keys"),
+    ],
+)
+def test_keys_in_the_wrong_file_are_rejected(tmp_path, deployment, policy, error):
+    (tmp_path / "p.yaml").write_text(policy)
+    (tmp_path / "d.yaml").write_text(deployment)
+    with pytest.raises(ValueError, match=error):
+        Config.load(tmp_path / "d.yaml")

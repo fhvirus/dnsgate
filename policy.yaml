@@ -1,9 +1,6 @@
-# dnsgate example configuration. Every key is optional; defaults are shown.
-
-listen: 127.0.0.1:5300        # 5353 is mDNS; use :53 (needs root/CAP_NET_BIND_SERVICE) to serve real clients
-upstream: 1.1.1.1:53
-upstream_timeout_s: 3.0
-db: dnsgate.db                # verdicts, query log, LLM token usage
+# dnsgate policy: what gets blocked. Shareable and committed; deployment settings
+# (addresses, database, LLM endpoint, admin page) are in dnsgate.yaml.
+# Every key is optional; defaults are shown. List paths are relative to where dnsgate runs.
 
 # Manual lists (suffix match: "example.com" also covers "a.example.com").
 allow: []
@@ -24,22 +21,6 @@ mode: hold
 hold_timeout_ms: 4000            # keep under client DNS timeouts (glibc 5 s); see README
 verdict_ttl_hours: 24
 
-llm:
-  model: null                 # unset = no classification (unknown domains are allowed)
-  base_url: null              # any OpenAI-compatible endpoint, e.g. http://localhost:11434/v1
-  api_key_env: OPENAI_API_KEY # name of the env var holding the key
-  timeout_s: 15
-  max_concurrency: 4
-  params:                     # passed through to chat.completions.create
-    temperature: 0
-    response_format: {type: json_object}
-
-fetch:                        # homepage text given to the LLM as (untrusted) evidence
-  enabled: true
-  timeout_s: 10.0
-  max_bytes: 200000
-  max_chars: 2000
-
 system_prompt: |
   You are a DNS security filter for a home and campus network.
   Given a domain name and, when available, text from its homepage, decide what kind of
@@ -56,7 +37,3 @@ categories:
 
 block_categories: [phishing, malware, ads_tracking, adult, gambling, suspicious]
 min_confidence: 0.6           # LLM verdicts below this confidence never block
-
-admin:                        # read-only web page: query log, blocks and LLM explanations
-  listen: 127.0.0.1:8053      # keep it on localhost or a management network
-  password: demo              # any username; demo value, change it. null disables the page

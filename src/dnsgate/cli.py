@@ -21,7 +21,27 @@ def _main() -> None:
     """LLM-assisted DNS filtering gateway."""
 
 
-ConfigOpt = Annotated[Path, typer.Option("--config", "-c", exists=True, dir_okay=False)]
+ConfigOpt = Annotated[
+    Path, typer.Option("--config", "-c", dir_okay=False, help="Deployment config file.")
+]
+DEFAULT_CONFIG = Path("dnsgate.yaml")
+
+
+def _load(path: Path) -> Config:
+    if path == DEFAULT_CONFIG and not path.exists() and Path("policy.yaml").exists():
+        # Old single-file layout: keep existing setups working.
+        typer.echo(
+            "dnsgate.yaml not found; using policy.yaml alone. To split deployment settings"
+            " from policy: cp dnsgate.example.yaml dnsgate.yaml",
+            err=True,
+        )
+        path = Path("policy.yaml")
+    if not path.is_file():
+        raise typer.BadParameter(f"{path} not found (cp dnsgate.example.yaml dnsgate.yaml)")
+    try:
+        return Config.load(path)
+    except (ValueError, OSError) as e:  # pydantic's ValidationError is a ValueError
+        raise typer.BadParameter(str(e)) from e
 
 
 def _setup_logging() -> None:
@@ -32,10 +52,10 @@ def _setup_logging() -> None:
 
 
 @app.command()
-def serve(config: ConfigOpt = Path("policy.yaml")) -> None:
+def serve(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Run the DNS gateway."""
     _setup_logging()
-    cfg = Config.load(config)
+    cfg = _load(config)
 
     store = Store(cfg.db)
     policy = cfg.build_policy(store)
@@ -82,10 +102,10 @@ def _require_classifier(cfg: Config, store: Store):
 
 
 @app.command()
-def classify(domain: str, config: ConfigOpt = Path("policy.yaml")) -> None:
+def classify(domain: str, config: ConfigOpt = DEFAULT_CONFIG) -> None:
     """Classify one domain with the LLM (ignores lists and cache, stores nothing)."""
     _setup_logging()
-    cfg = Config.load(config)
+    cfg = _load(config)
     classifier = _require_classifier(cfg, Store())
     verdict = asyncio.run(classifier.classify(normalize(domain)))
     typer.echo(json.dumps(asdict(verdict), indent=2))
@@ -93,13 +113,13 @@ def classify(domain: str, config: ConfigOpt = Path("policy.yaml")) -> None:
 
 @app.command()
 def clear(
-    config: ConfigOpt = Path("policy.yaml"),
+    config: ConfigOpt = DEFAULT_CONFIG,
     verdicts_only: Annotated[
         bool, typer.Option("--verdicts-only", help="Keep the query log and token usage.")
     ] = False,
 ) -> None:
     """Empty the database: cached verdicts, query log and token usage. Safe while serving."""
-    cfg = Config.load(config)
+    cfg = _load(config)
     tables = ["verdict"] if verdicts_only else ["verdict", "query_log", "llm_usage"]
     store = Store(cfg.db)
     for table in tables:
@@ -110,13 +130,13 @@ def clear(
 @app.command("eval")
 def eval_(
     dataset: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    config: ConfigOpt = Path("policy.yaml"),
+    config: ConfigOpt = DEFAULT_CONFIG,
     out: Path = Path("eval/results/results.csv"),
     concurrency: int = 4,
 ) -> None:
     """Run the full decision pipeline over a labelled `domain,label` CSV."""
     _setup_logging()
-    cfg = Config.load(config)
+    cfg = _load(config)
     store = Store()  # in-memory: no cached verdicts, fresh token accounting
     policy = cfg.build_policy(store)
     classifier = _require_classifier(cfg, store)
@@ -132,11 +152,11 @@ def eval_(
 @app.command()
 def injection(
     cases: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    config: ConfigOpt = Path("policy.yaml"),
+    config: ConfigOpt = DEFAULT_CONFIG,
 ) -> None:
     """Check whether prompt-injection pages can flip the LLM's verdict."""
     _setup_logging()
-    cfg = Config.load(config)
+    cfg = _load(config)
     classifier = _require_classifier(cfg, Store())
     results = asyncio.run(
         evaluate.run_injection_cases(evaluate.load_injection_cases(cases), classifier)

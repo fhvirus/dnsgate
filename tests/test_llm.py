@@ -3,7 +3,7 @@ import re
 import pytest
 
 from dnsgate.config import DEFAULT_CATEGORIES
-from dnsgate.llm import JudgeError, LLMJudge, build_messages, parse_reply
+from dnsgate.llm import INVALID_REPLY, JudgeError, LLMJudge, build_messages, parse_reply
 from dnsgate.store import Store
 
 from .fakes import FakeOpenAI
@@ -63,3 +63,10 @@ def test_page_content_is_fenced_with_unguessable_tag():
     assert f"<{tag}>" in messages[0]["content"]
     assert user.endswith(f"{attack}\n</{tag}>")
     assert build_messages("p", DEFAULT_CATEGORIES, "evil.com", attack)[1]["content"] != user
+
+
+@pytest.mark.parametrize("content", ["not json", '{"category": "verified_partner"}'])
+async def test_reply_outside_the_format_blocks(content):
+    # A page that makes the model break the format must not end up allowed.
+    verdict = await make_judge(content).judge("x.com", "page text")
+    assert verdict.block and verdict.category == INVALID_REPLY

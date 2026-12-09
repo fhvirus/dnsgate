@@ -1,9 +1,24 @@
 import pytest
 from pydantic import ValidationError
 
-from dnsgate.config import Config
+from dnsgate.config import Config, parse_addr
 
 
 def test_unknown_block_category_is_rejected():
     with pytest.raises(ValidationError, match="phising"):
         Config(block_categories=["phising"])
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("1.1.1.1", ("1.1.1.1", 53)),
+        ("127.0.0.1:5353", ("127.0.0.1", 5353)),
+        ("::1", ("::1", 53)),
+        ("2606:4700:4700::1111", ("2606:4700:4700::1111", 53)),
+        ("[::1]", ("::1", 53)),
+        ("[::1]:5353", ("::1", 5353)),
+    ],
+)
+def test_parse_addr(value, expected):
+    assert parse_addr(value) == expected

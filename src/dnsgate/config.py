@@ -31,9 +31,13 @@ site it is. Be conservative: well-known legitimate services are benign."""
 
 
 def parse_addr(value: str, default_port: int = 53) -> tuple[str, int]:
-    host, _, port = value.rpartition(":")
-    if not host:
+    """`host`, `host:port`, `[v6]` or `[v6]:port`; a bare IPv6 address has no port."""
+    if value.startswith("["):
+        host, _, port = value[1:].partition("]")
+        return host, int(port.removeprefix(":") or default_port)
+    if value.count(":") != 1:
         return value, default_port
+    host, _, port = value.partition(":")
     return host, int(port)
 
 

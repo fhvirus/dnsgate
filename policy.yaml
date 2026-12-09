@@ -1,0 +1,58 @@
+# dnsgate example configuration. Every key is optional; defaults are shown.
+
+listen: 127.0.0.1:5353        # use :53 (needs root/CAP_NET_BIND_SERVICE) to serve real clients
+upstream: 1.1.1.1:53
+upstream_timeout_s: 3.0
+db: dnsgate.db                # verdicts, query log, LLM token usage
+
+# Manual lists (suffix match: "example.com" also covers "a.example.com").
+allow: []
+block: []
+
+# Static lists. `uv run python eval/build_dataset.py` downloads both.
+# Formats: plain, hosts ("0.0.0.0 d"), wildcard ("*.d"), adblock ("||d^").
+blocklists: []               # e.g. [lists/oisd_small.txt]
+# top_list: lists/tranco.csv  # registrable domains in the top N are allowed without the LLM
+top_list_size: 10000
+
+# Unknown domains (not on any list, no cached verdict):
+#   open   - allow now, classify in the background
+#   hold   - wait up to hold_timeout_ms for a verdict, then allow
+#   closed - block until a verdict says otherwise
+# Answers allowed before a verdict get a 30 s TTL so clients pick up the verdict soon.
+mode: hold
+hold_timeout_ms: 1500
+verdict_ttl_hours: 24
+
+llm:
+  model: null                 # unset = no classification (unknown domains are allowed)
+  base_url: null              # any OpenAI-compatible endpoint, e.g. http://localhost:11434/v1
+  api_key_env: OPENAI_API_KEY # name of the env var holding the key
+  timeout_s: 15
+  max_concurrency: 4
+  params:                     # passed through to chat.completions.create
+    temperature: 0
+    response_format: {type: json_object}
+
+fetch:                        # homepage text given to the LLM as (untrusted) evidence
+  enabled: true
+  timeout_s: 3.0
+  max_bytes: 200000
+  max_chars: 2000
+
+system_prompt: |
+  You are a DNS security filter for a home and campus network.
+  Given a domain name and, when available, text from its homepage, decide what kind of
+  site it is. Be conservative: well-known legitimate services are benign.
+
+categories:
+  benign: legitimate site with no harmful content
+  phishing: credential or payment harvesting, brand impersonation, scams, fake shops
+  malware: malware distribution, command-and-control, cryptojacking, exploit kits
+  ads_tracking: advertising, analytics, telemetry or user tracking services
+  adult: pornography or sexually explicit content
+  gambling: online casinos, sports betting, lotteries
+  suspicious: no clear content but signs of abuse (random-looking name, parked, cloaked)
+
+block_categories: [phishing, malware, ads_tracking, adult, gambling]
+min_confidence: 0.6           # LLM verdicts below this confidence never block

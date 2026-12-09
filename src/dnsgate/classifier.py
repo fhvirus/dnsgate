@@ -1,0 +1,70 @@
+"""Background classification of unknown domains with in-flight deduplication."""
+
+import asyncio
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from typing import Protocol
+
+from .store import Store, Verdict
+
+log = logging.getLogger(__name__)
+
+
+class Judge(Protocol):
+    async def judge(self, domain: str, page: str | None) -> Verdict: ...
+
+
+class Classifier:
+    def __init__(
+        self,
+        judge: Judge,
+        store: Store,
+        ttl_s: float,
+        max_concurrency: int = 4,
+        fetch: Callable[[str], Awaitable[str | None]] | None = None,
+        retry_after_s: float = 60.0,
+    ):
+        self.judge = judge
+        self.store = store
+        self.ttl_s = ttl_s
+        self.fetch = fetch
+        self.retry_after_s = retry_after_s
+        self.semaphore = asyncio.Semaphore(max_concurrency)
+        self.inflight: dict[str, asyncio.Task[Verdict | None]] = {}
+        self.failed_until: dict[str, float] = {}
+
+    def submit(self, domain: str) -> asyncio.Task[Verdict | None] | None:
+        """Start (or join) classification of `domain`; None while in failure backoff."""
+        if task := self.inflight.get(domain):
+            return task
+        if self.failed_until.get(domain, 0) > time.monotonic():
+            return None
+        task = asyncio.create_task(self._run(domain))
+        self.inflight[domain] = task
+        task.add_done_callback(lambda _: self.inflight.pop(domain, None))
+        return task
+
+    async def classify(self, domain: str) -> Verdict | None:
+        """Classify now, bypassing the cache, without storing the result."""
+        page = await self.fetch(domain) if self.fetch else None
+        return await self.judge.judge(domain, page)
+
+    async def _run(self, domain: str) -> Verdict | None:
+        async with self.semaphore:
+            try:
+                verdict = await self.classify(domain)
+            except Exception as e:
+                log.warning("classification failed for %s: %r", domain, e)
+                self.failed_until[domain] = time.monotonic() + self.retry_after_s
+                return None
+        self.store.put_verdict(verdict, self.ttl_s)
+        log.info(
+            "verdict %s: %s block=%s conf=%.2f (%s)",
+            domain,
+            verdict.category,
+            verdict.block,
+            verdict.confidence,
+            verdict.reason,
+        )
+        return verdict

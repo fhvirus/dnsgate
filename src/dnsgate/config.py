@@ -1,0 +1,120 @@
+import os
+from pathlib import Path
+from typing import Any, Literal
+
+import openai
+import yaml
+from pydantic import BaseModel
+
+from .classifier import Classifier
+from .fetch import Fetcher
+from .llm import LLMJudge
+from .policy import Policy, load_list, load_top_list
+from .store import Store
+
+DEFAULT_CATEGORIES = {
+    "benign": "legitimate site with no harmful content",
+    "phishing": "credential or payment harvesting, brand impersonation, scams, fake shops",
+    "malware": "malware distribution, command-and-control, cryptojacking, exploit kits",
+    "ads_tracking": "advertising, analytics, telemetry or user tracking services",
+    "adult": "pornography or sexually explicit content",
+    "gambling": "online casinos, sports betting, lotteries",
+    "suspicious": "no clear content but signs of abuse (random-looking name, parked, cloaked)",
+}
+
+DEFAULT_SYSTEM_PROMPT = """You are a DNS security filter for a home and campus network.
+Given a domain name and, when available, text from its homepage, decide what kind of
+site it is. Be conservative: well-known legitimate services are benign."""
+
+
+def parse_addr(value: str, default_port: int = 53) -> tuple[str, int]:
+    host, _, port = value.rpartition(":")
+    if not host:
+        return value, default_port
+    return host, int(port)
+
+
+class LLMConfig(BaseModel):
+    model: str | None = None  # unset disables classification
+    base_url: str | None = None  # None uses the SDK default / OPENAI_BASE_URL
+    api_key_env: str = "OPENAI_API_KEY"
+    timeout_s: float = 15.0
+    max_concurrency: int = 4
+    params: dict[str, Any] = {"temperature": 0, "response_format": {"type": "json_object"}}
+
+
+class FetchConfig(BaseModel):
+    enabled: bool = True
+    timeout_s: float = 3.0
+    max_bytes: int = 200_000
+    max_chars: int = 2000
+
+
+class Config(BaseModel):
+    listen: str = "127.0.0.1:5353"
+    upstream: str = "1.1.1.1:53"
+    upstream_timeout_s: float = 3.0
+    db: str = "dnsgate.db"
+
+    allow: list[str] = []
+    block: list[str] = []
+    blocklists: list[Path] = []
+    top_list: Path | None = None
+    top_list_size: int = 10_000
+    verdict_ttl_hours: float = 24.0
+
+    mode: Literal["open", "hold", "closed"] = "hold"
+    hold_timeout_ms: int = 1500
+    llm: LLMConfig = LLMConfig()
+    fetch: FetchConfig = FetchConfig()
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT
+    categories: dict[str, str] = DEFAULT_CATEGORIES
+    block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]
+    min_confidence: float = 0.6
+
+    @classmethod
+    def load(cls, path: Path) -> "Config":
+        data = yaml.safe_load(path.read_text()) or {}
+        return cls.model_validate(data)
+
+    def build_policy(self, store: Store) -> Policy:
+        blocklist: set[str] = set()
+        for path in self.blocklists:
+            blocklist |= load_list(path)
+        top = load_top_list(self.top_list, self.top_list_size) if self.top_list else set()
+        return Policy(store, set(self.allow), set(self.block), blocklist, top)
+
+    def build_classifier(self, store: Store) -> Classifier | None:
+        if not self.llm.model:
+            return None
+        client = openai.AsyncOpenAI(
+            api_key=os.environ.get(self.llm.api_key_env, "unused"),
+            base_url=self.llm.base_url,
+            timeout=self.llm.timeout_s,
+            max_retries=1,
+        )
+        judge = LLMJudge(
+            client,
+            self.llm.model,
+            store,
+            self.system_prompt,
+            self.categories,
+            set(self.block_categories),
+            self.min_confidence,
+            self.llm.params,
+        )
+        fetcher = None
+        if self.fetch.enabled:
+            fetcher = Fetcher(
+                parse_addr(self.upstream),
+                self.fetch.timeout_s,
+                self.fetch.max_bytes,
+                self.fetch.max_chars,
+            )
+        return Classifier(
+            judge,
+            store,
+            self.verdict_ttl_hours * 3600,
+            self.llm.max_concurrency,
+            fetcher.fetch if fetcher else None,
+        )

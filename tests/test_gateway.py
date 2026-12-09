@@ -1,0 +1,43 @@
+import pytest
+
+from dnsgate import server
+from dnsgate.gateway import Gateway
+from dnsgate.policy import Policy
+from dnsgate.store import Store
+
+from .conftest import UPSTREAM_IP, ask
+
+
+@pytest.fixture
+async def gateway(upstream):
+    store = Store()
+    policy = Policy(store, blocklist={"ads.example"})
+    gw = Gateway(policy, store, upstream.addr)
+    listener = await server.start(gw, "127.0.0.1", 0)
+    gw.port = listener.port
+    yield gw
+    listener.close()
+
+
+@pytest.mark.parametrize("tcp", [False, True])
+async def test_blocked_a_and_aaaa_are_null_routed(gateway, upstream, tcp):
+    a = await ask(gateway.port, "x.ads.example", "A", tcp=tcp)
+    aaaa = await ask(gateway.port, "x.ads.example", "AAAA", tcp=tcp)
+    assert a.answer[0][0].address == "0.0.0.0"
+    assert aaaa.answer[0][0].address == "::"
+    assert upstream.queries == []
+
+
+async def test_blocked_https_record_gets_nodata(gateway, upstream):
+    resp = await ask(gateway.port, "ads.example", "HTTPS")
+    assert resp.answer == []
+    assert upstream.queries == []
+
+
+async def test_unknown_domain_is_forwarded_and_logged(gateway, upstream):
+    resp = await ask(gateway.port, "Example.COM", "A")
+    assert resp.answer[0][0].address == UPSTREAM_IP
+    rows = gateway.store.db.execute(
+        "SELECT domain, qtype, action, reason FROM query_log"
+    ).fetchall()
+    assert rows == [("example.com", "A", "allow", "unclassified")]

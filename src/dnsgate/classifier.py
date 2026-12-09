@@ -14,7 +14,7 @@ from .store import Store, Verdict
 
 INVALID_REPLY_TTL_S = 3600.0
 # Hostnames under one registrable domain classified on their own per verdict TTL; after
-# that, one shared verdict for `*.<registrable>` (see README, "Hostnames vs registrable").
+# that, one shared verdict for `*.<registrable>` (see docs/design.md).
 MAX_HOSTNAMES_PER_DOMAIN = 10
 
 log = logging.getLogger(__name__)

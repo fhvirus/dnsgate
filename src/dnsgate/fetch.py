@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 import aiohttp
 from aiohttp.abc import AbstractResolver, ResolveResult
 from dnslib import QTYPE, DNSRecord
+from yarl import URL
 
 from .server import query_udp
 
@@ -162,6 +163,26 @@ def summarize_html(html: str, final_url: str, max_chars: int) -> str:
     return "\n".join(parts)[:max_chars]
 
 
+MAX_REDIRECTS = 3
+_REDIRECT_STATUS = {301, 302, 303, 307, 308}
+
+
+def _check_url(url: URL) -> None:
+    """Refuse non-HTTP schemes and non-public IP literals.
+
+    aiohttp never asks the resolver about a host written as an IP address, so SafeResolver
+    alone would let a redirect to http://192.168.1.1/ through.
+    """
+    if url.scheme not in ("http", "https"):
+        raise OSError(f"refusing scheme {url.scheme!r}")
+    try:
+        ip = ipaddress.ip_address(url.host or "")
+    except ValueError:
+        return  # a name: SafeResolver checks the address it resolves to
+    if not ip.is_global:
+        raise OSError(f"refusing non-public address {ip}")
+
+
 class Fetcher:
     def __init__(
         self,
@@ -183,20 +204,30 @@ class Fetcher:
         ) as session:
             for scheme in ("https", "http"):
                 try:
-                    # Certificates are not verified: phishing sites often have broken TLS
-                    # and we only read the page, never send anything sensitive.
-                    async with session.get(
-                        f"{scheme}://{domain}/", max_redirects=3, ssl=False
-                    ) as resp:
-                        if "html" not in resp.headers.get("Content-Type", "html"):
-                            return f"Final URL: {resp.url}\n(non-HTML: {resp.content_type})"
-                        # read(n) returns only what has arrived so far; read up to the cap.
-                        try:
-                            raw = await resp.content.readexactly(self.max_bytes)
-                        except asyncio.IncompleteReadError as e:
-                            raw = e.partial
-                        html = decode_html(raw, resp.charset)
-                        return summarize_html(html, str(resp.url), self.max_chars)
-                except (aiohttp.ClientError, TimeoutError, OSError) as e:
+                    if page := await self._get(session, URL(f"{scheme}://{domain}/")):
+                        return page
+                except (aiohttp.ClientError, TimeoutError, OSError, ValueError) as e:
                     log.debug("fetch %s://%s failed: %r", scheme, domain, e)
         return None
+
+    async def _get(self, session: aiohttp.ClientSession, url: URL) -> str | None:
+        # Redirects are followed by hand so every hop goes through _check_url.
+        for _ in range(MAX_REDIRECTS + 1):
+            _check_url(url)
+            # Certificates are not verified: phishing sites often have broken TLS
+            # and we only read the page, never send anything sensitive.
+            async with session.get(url, allow_redirects=False, ssl=False) as resp:
+                location = resp.headers.get("Location")
+                if resp.status in _REDIRECT_STATUS and location:
+                    url = resp.url.join(URL(location))
+                    continue
+                if "html" not in resp.headers.get("Content-Type", "html"):
+                    return f"Final URL: {resp.url}\n(non-HTML: {resp.content_type})"
+                # read(n) returns only what has arrived so far; read up to the cap.
+                try:
+                    raw = await resp.content.readexactly(self.max_bytes)
+                except asyncio.IncompleteReadError as e:
+                    raw = e.partial
+                html = decode_html(raw, resp.charset)
+                return summarize_html(html, str(resp.url), self.max_chars)
+        raise aiohttp.TooManyRedirects(None, (), message=f"more than {MAX_REDIRECTS} redirects")

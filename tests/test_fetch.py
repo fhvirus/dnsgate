@@ -117,6 +117,39 @@ async def test_fetch_reads_past_first_network_chunk():
     assert text.endswith("Enter your password")
 
 
+async def serve_redirects():
+    """/to-ip redirects to an IP literal (must be refused), /to-name to a name (followed)."""
+
+    async def handler(request):
+        port = request.url.port
+        if request.path == "/to-ip/":
+            raise web.HTTPFound(f"http://127.0.0.1:{port}/secret")
+        if request.path == "/to-name/":
+            raise web.HTTPFound(f"http://other.example:{port}/page")
+        name = "INTERNAL PAGE" if request.path == "/secret" else "public page"
+        return web.Response(text=f"<p>{name}</p>", content_type="text/html")
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    return runner, site._server.sockets[0].getsockname()[1]
+
+
+async def test_redirect_to_internal_ip_literal_is_refused():
+    runner, port = await serve_redirects()
+    try:
+        fetcher = Fetcher(("127.0.0.1", 9), timeout_s=2.0)
+        fetcher.resolver = _LocalResolver()  # names resolve; IP literals bypass any resolver
+        # The domain carries the path, so the first request hits /to-ip/ or /to-name/.
+        assert await fetcher.fetch(f"site.example:{port}/to-ip") is None
+        assert (await fetcher.fetch(f"site.example:{port}/to-name")).endswith("public page")
+    finally:
+        await runner.cleanup()
+
+
 BIG5_PAGE = '<html><meta charset="big5"><title>登入</title>'.encode("big5")
 
 

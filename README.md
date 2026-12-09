@@ -98,7 +98,7 @@ can register fresh domains whenever they like.
 | Slow or broken page so the first visit passes (`hold` allows after `hold_timeout_ms`, `open` always allows first) | 30 s TTL on unverdicted answers; `closed` mode blocks instead | **gap**: first visit leaks in `open`/`hold` |
 | Cloaking: clean page for our fetcher (by IP, UA, referrer, JS-only content) | browser UA; LLM can still judge the name when the page says little; readable strings from inline scripts cover builders that ship content as JSON | **gap**; fetcher IP is the gateway's and no JS runs |
 | Bait-and-switch: benign while classified, malicious afterwards | verdict TTL (`verdict_ttl_hours`, 24 h) | **gap** within the TTL |
-| SSRF / DNS rebinding: domain points at an internal IP so the gateway reads an internal page and sends it to the LLM | fetcher resolves via upstream, refuses private/loopback/link-local addresses | done |
+| SSRF / DNS rebinding: domain points at an internal IP so the gateway reads an internal page and sends it to the LLM | fetcher resolves via upstream, refuses private/loopback/link-local addresses; redirects are followed by hand and every hop is checked, since aiohttp skips the resolver for IP literals (`http://192.168.1.1/`) | done |
 | Exploiting the fetcher (malicious HTML, huge bodies) | no JS execution, `max_bytes`/`max_chars`/timeouts | done (aiohttp parser is the remaining surface) |
 | Crawler reveals the gateway: the fetch tells the operator that a network behind this IP looked them up | none | **gap**, document |
 

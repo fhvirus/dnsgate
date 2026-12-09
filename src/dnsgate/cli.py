@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from . import evaluate, server
+from . import admin, evaluate, server
 from .config import Config, parse_addr
 from .gateway import Gateway
 from .policy import normalize, registrable
@@ -59,6 +59,10 @@ def serve(config: ConfigOpt = Path("policy.yaml")) -> None:
         host, port = parse_addr(cfg.listen)
         listener = await server.start(handler, host, port)
         logging.info("listening on %s:%d (udp+tcp), mode=%s", host, listener.port, cfg.mode)
+        if cfg.admin.password:
+            admin_host, admin_port = parse_addr(cfg.admin.listen, 8053)
+            await admin.start(store, cfg.admin.password, admin_host, admin_port)
+            logging.info("admin page on http://%s:%d/", admin_host, admin_port)
         await asyncio.Event().wait()
 
     asyncio.run(main())

@@ -56,3 +56,7 @@ categories:
 
 block_categories: [phishing, malware, ads_tracking, adult, gambling]
 min_confidence: 0.6           # LLM verdicts below this confidence never block
+
+admin:                        # read-only web page: query log, blocks and LLM explanations
+  listen: 127.0.0.1:8053      # keep it on localhost or a management network
+  password: demo              # any username; demo value, change it. null disables the page

@@ -38,6 +38,8 @@ $EDITOR policy.yaml                   # set llm.model / llm.base_url, lists, mod
 export OPENAI_API_KEY=...             # or whatever llm.api_key_env names
 uv run dnsgate serve -c policy.yaml
 dig @127.0.0.1 -p 5353 example.com
+# admin page (query log, blocks and LLM explanations): http://127.0.0.1:8053/, password from
+# admin.password in policy.yaml (any username)
 ```
 
 Any OpenAI-compatible endpoint works (`llm.base_url`); provider-specific request options go in
@@ -96,19 +98,20 @@ can register fresh domains whenever they like.
 | The network's long-tail browsing: the set of unknown domains and when they were first seen | caching (one call per eTLD+1 per TTL); local model option | **residual**; PSL private suffixes make `name.github.io` its own registrable domain, so it is sent as-is |
 | Provider retention/training on requests | choose a no-training / zero-retention tier | **todo**: document per provider |
 
-### Planned components (attack surface they add)
+### Admin page and planned components (attack surface they add)
 
-**Admin page.** Meant to be reachable only by the DNS admin (bound to localhost or a management
-network, login required), so set up correctly it adds no surface reachable by LAN clients or
-the internet. Risks that remain even then:
-- **Misconfiguration**: bound to `0.0.0.0`, default credentials. Mitigate with a safe default
-  bind, no default password (the setup wizard sets one), refusing to start otherwise.
-- **Attacker-controlled data in the UI**: domain names, page titles and the LLM's `reason`
-  (which page text can influence) are shown to the admin. Escape everything (stored XSS).
-- **Attacks through the admin's browser**: a malicious page the admin visits can send
-  requests to the admin page (CSRF) or use DNS rebinding to reach it. Mitigate with CSRF
-  tokens, a `Host` header check and `SameSite` cookies; the gateway can also refuse to answer
-  public names with its own or other private IPs.
+**Admin page** (built, read-only). Meant to be reachable only by the DNS admin, so set up
+correctly it adds no surface reachable by LAN clients or the internet. Today: binds to
+`127.0.0.1:8053`, disabled unless `admin.password` is set, HTTP Basic auth with a
+constant-time password check, every cell HTML-escaped, no state-changing requests. Risks
+that remain:
+- **Misconfiguration**: bound to `0.0.0.0`, or the example password `demo` left in place.
+  Basic auth over plain HTTP sends the password in clear text, so keep it on localhost or a
+  trusted management network.
+- **Attacker-controlled data in the UI**: domain names and the LLM's explanation (which page
+  text can influence) are shown to the admin; escaped, with a test.
+- **Attacks through the admin's browser**: harmless while the page is read-only. Once it can
+  change lists, add CSRF tokens and a `Host` header check (DNS rebinding).
 - **Privacy**: the query log is per-client browsing history (see "Under discussion").
 
 **JavaScript rendering (if added).** A headless browser runs attacker code.
@@ -206,12 +209,12 @@ minor code notes in [docs/minor-issues.md](docs/minor-issues.md)):
       never blocked; ads/tracking via OISD rather than the LLM (ad hosts rarely have a homepage)
 - [ ] **Setup wizard**: presets Security (default), Family (+adult, gambling),
       Privacy (+ads/tracking lists); pick LLM endpoint (cloud minimized / local); protected brands
-- [ ] **Admin page** (served by the gateway, aiohttp already a dependency; LAN-only, login,
-      CSRF token; add it to the threat model):
-  - [ ] add/remove allow and block entries
+- [ ] **Admin page** (`src/dnsgate/admin.py`; read-only today):
+  - [x] query log with allow/block filter, reason and the LLM's explanation; auto-refresh
+  - [ ] add/remove allow and block entries (needs CSRF token and `Host` check first)
   - [ ] "Something stopped working": blocks in the last N minutes for this client (from
         `query_log`), one click to allow for 1 h or for good
-  - [ ] query log with filters (client, action, reason)
+  - [ ] filter by client and reason
   - [ ] analytics: block rate over time, by reason/category, LLM calls, tokens and cost
   - [ ] future: alerts when block rate leaves its baseline; bisect tool for breakage
 - [ ] **Classification**: today one call per domain, one shared system prompt, categories as

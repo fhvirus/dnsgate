@@ -57,6 +57,11 @@ class FetchConfig(BaseModel):
     max_chars: int = 2000
 
 
+class AdminConfig(BaseModel):
+    listen: str = "127.0.0.1:8053"
+    password: str | None = None  # unset disables the admin page
+
+
 class Config(BaseModel):
     listen: str = "127.0.0.1:5353"
     upstream: str = "1.1.1.1:53"
@@ -74,6 +79,7 @@ class Config(BaseModel):
     hold_timeout_ms: int = 1500
     llm: LLMConfig = LLMConfig()
     fetch: FetchConfig = FetchConfig()
+    admin: AdminConfig = AdminConfig()
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
     categories: dict[str, str] = DEFAULT_CATEGORIES
     block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]

@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 from typing import Any, Literal
@@ -11,6 +12,8 @@ from .fetch import Fetcher
 from .llm import LLMJudge
 from .policy import Policy, load_list, load_top_list
 from .store import Store
+
+log = logging.getLogger(__name__)
 
 DEFAULT_CATEGORIES = {
     "benign": "legitimate site with no harmful content",
@@ -94,8 +97,14 @@ class Config(BaseModel):
     def build_classifier(self, store: Store) -> Classifier | None:
         if not self.llm.model:
             return None
+        api_key = os.environ.get(self.llm.api_key_env)
+        if not api_key and not self.llm.base_url:  # local endpoints usually need no key
+            log.warning(
+                "%s is not set: LLM calls will fail and unknown domains go unclassified",
+                self.llm.api_key_env,
+            )
         client = openai.AsyncOpenAI(
-            api_key=os.environ.get(self.llm.api_key_env, "unused"),
+            api_key=api_key or "unused",
             base_url=self.llm.base_url,
             timeout=self.llm.timeout_s,
             max_retries=1,

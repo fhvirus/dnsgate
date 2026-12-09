@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import sqlite3
 import time
 from typing import Literal
 
@@ -104,7 +105,12 @@ class Gateway(Forwarder):
 
         latency_ms = (time.perf_counter() - start) * 1000
         qtype = QTYPE.get(request.q.qtype, str(request.q.qtype))
-        self.store.log_query(client, domain, qtype, decision.action, decision.reason, latency_ms)
+        try:
+            self.store.log_query(
+                client, domain, qtype, decision.action, decision.reason, latency_ms
+            )
+        except sqlite3.Error as e:  # a logging failure must not drop the DNS answer
+            log.warning("query log write failed: %r", e)
         if decision.blocked:
             log.info("block %s (%s)", domain, decision.reason)
         return response

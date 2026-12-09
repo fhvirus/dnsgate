@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from dnsgate import server
@@ -41,3 +43,11 @@ async def test_unknown_domain_is_forwarded_and_logged(gateway, upstream):
         "SELECT domain, qtype, action, reason FROM query_log"
     ).fetchall()
     assert rows == [("example.com", "A", "allow", "unclassified")]
+
+
+async def test_answers_even_when_the_query_log_fails(gateway, monkeypatch):
+    def readonly(*args):
+        raise sqlite3.OperationalError("attempt to write a readonly database")
+
+    monkeypatch.setattr(gateway.store, "log_query", readonly)
+    assert (await ask(gateway.port, "example.com")).answer[0][0].address == UPSTREAM_IP

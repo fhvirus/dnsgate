@@ -48,7 +48,7 @@ tr.unverdicted td:nth-child(5) {{ color: #8a6100; font-weight: 600; }}
 </nav>
 <table>
 <tr><th>time</th><th>client</th><th>domain</th><th>type</th><th>action</th><th>reason</th>
-<th>LLM explanation</th></tr>
+<th>confidence</th><th>LLM explanation</th></tr>
 {rows}
 </table>
 <p>Showing the latest {shown}. Refreshes every 5 s.</p>
@@ -92,20 +92,20 @@ def make_app(
             tuple(UNVERDICTED),
         ).fetchone()[0]
 
-        explanations: dict[str, str] = {}
+        explanations: dict[str, tuple[str, str]] = {}
         html_rows = []
         for ts, client, domain, qtype, act, reason in rows:
-            explanation = ""
+            confidence = explanation = ""
             if reason.startswith(("llm:", "cache:")) and (reg := registrable(domain)):
                 if reg not in explanations:
                     hit = store.db.execute(
-                        "SELECT reason FROM verdict WHERE domain = ?", (reg,)
+                        "SELECT confidence, reason FROM verdict WHERE domain = ?", (reg,)
                     ).fetchone()
-                    explanations[reg] = hit[0] if hit else ""
-                explanation = explanations[reg]
+                    explanations[reg] = (f"{hit[0]:.2f}", hit[1]) if hit else ("", "")
+                confidence, explanation = explanations[reg]
             row_class = "unverdicted" if reason in UNVERDICTED else act
             # Domains and LLM explanations are attacker-controlled: escape every cell.
-            cells = (ts, client, domain, qtype, act, reason, explanation)
+            cells = (ts, client, domain, qtype, act, reason, confidence, explanation)
             html_rows.append(
                 f'<tr class="{escape(row_class)}">'
                 + "".join(f"<td>{escape(str(c))}</td>" for c in cells)

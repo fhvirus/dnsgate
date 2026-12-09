@@ -217,7 +217,8 @@ minor code notes in [docs/minor-issues.md](docs/minor-issues.md)):
 - [ ] **Setup wizard**: presets Security (default), Family (+adult, gambling),
       Privacy (+ads/tracking lists); pick LLM endpoint (cloud minimized / local); protected brands
 - [ ] **Admin page** (`src/dnsgate/admin.py`; read-only today):
-  - [x] query log with allow/block filter, reason and the LLM's explanation; auto-refresh
+  - [x] query log with allow/block filter, reason, the LLM's confidence and explanation;
+        auto-refresh
   - [ ] add/remove allow and block entries (needs CSRF token and `Host` check first)
   - [ ] "Something stopped working": blocks in the last N minutes for this client (from
         `query_log`), one click to allow for 1 h or for good

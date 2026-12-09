@@ -28,6 +28,7 @@ async def test_shows_blocks_with_llm_explanation_escaped():
     assert status == 200
     assert "login.evil.com" in html and "example.org" not in html
     assert "&lt;b&gt;fake bank&lt;/b&gt;" in html and "<b>fake bank" not in html
+    assert "<td>0.90</td>" in html
 
 
 async def test_warns_about_setup_and_unverdicted_queries():

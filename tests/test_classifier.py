@@ -3,8 +3,9 @@ import asyncio
 import pytest
 
 from dnsgate import server
-from dnsgate.classifier import Classifier
+from dnsgate.classifier import INVALID_REPLY_TTL_S, Classifier
 from dnsgate.gateway import PROVISIONAL_TTL, Gateway
+from dnsgate.llm import INVALID_REPLY
 from dnsgate.policy import Policy
 from dnsgate.store import Store
 
@@ -40,6 +41,16 @@ async def test_expired_backoffs_are_dropped():
     await classifier.submit("a.com")
     await classifier.submit("b.com")
     assert list(classifier.failed_until) == ["b.com"]
+
+
+async def test_invalid_reply_is_cached_for_at_most_an_hour():
+    store = Store()
+    classifier = Classifier(FakeJudge({"x.com": (INVALID_REPLY, True)}), store, ttl_s=86400)
+    await classifier.submit("x.com")
+    created, expires = store.db.execute(
+        "SELECT created_at, expires_at FROM verdict WHERE domain = 'x.com'"
+    ).fetchone()
+    assert expires - created == INVALID_REPLY_TTL_S
 
 
 async def make_gateway(upstream, judge, mode, hold_timeout_s=1.0):

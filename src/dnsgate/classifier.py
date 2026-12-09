@@ -6,7 +6,10 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
+from .llm import INVALID_REPLY
 from .store import Store, Verdict
+
+INVALID_REPLY_TTL_S = 3600.0
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +64,13 @@ class Classifier:
                 self.failed_until = {d: t for d, t in self.failed_until.items() if t > now}
                 self.failed_until[domain] = now + self.retry_after_s
                 return None
-        self.store.put_verdict(verdict, self.ttl_s)
+        ttl_s = self.ttl_s
+        if verdict.category == INVALID_REPLY:
+            # Also hit by model refusals and cut-off replies, not only attacks: block, but
+            # retry within the hour instead of keeping a legitimate site blocked all day.
+            ttl_s = min(ttl_s, INVALID_REPLY_TTL_S)
+            log.warning("invalid LLM reply for %s, blocked for %.0f s", domain, ttl_s)
+        self.store.put_verdict(verdict, ttl_s)
         log.info(
             "verdict %s: %s block=%s conf=%.2f (%s)",
             domain,

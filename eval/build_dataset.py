@@ -3,8 +3,9 @@
 Outputs (paths relative to the repo root):
   lists/tranco.csv        Tranco top-1M "rank,domain" (use as `top_list`)
   lists/oisd_small.txt    OISD small blocklist (use under `blocklists`)
-  eval/data/dataset.csv   `domain,label` rows: phishing from OpenPhish, benign from Tranco
-                          ranks just below the top-list cutoff (so the LLM has to judge them)
+  eval/data/dataset.csv   `domain,label` rows: phishing hostnames from OpenPhish (one per
+                          registrable domain; the gateway judges hostnames), benign from
+                          Tranco ranks just below the top-list cutoff (so the LLM judges them)
 
 Usage: uv run python eval/build_dataset.py [--per-class 100] [--top-size 10000]
 """
@@ -54,16 +55,19 @@ def main() -> None:
     (ROOT / "lists/oisd_small.txt").write_bytes(download(OISD_URL))
 
     print("downloading OpenPhish feed ...")
-    phish: set[str] = set()
+    phish_by_reg: dict[str, str] = {}
     for url in download(OPENPHISH_URL).decode().split():
         host = (urlsplit(url).hostname or "").lower()
         reg = registrable(host)
         # Phishing hosted under popular registrable domains is allowed by the top list
-        # by design; keep only domains the LLM would actually see.
+        # by design; keep only domains the LLM would actually see. The full hostname, since
+        # that is what the gateway judges (x.weeblysite.com, not weeblysite.com); one per
+        # registrable domain so a single campaign cannot fill the sample.
         if reg and reg not in top:
-            phish.add(reg)
+            phish_by_reg.setdefault(reg, host)
+    phish = set(phish_by_reg.values())
 
-    benign_pool = [d for d in ranked[args.top_size : args.top_size * 5] if d not in phish]
+    benign_pool = [d for d in ranked[args.top_size : args.top_size * 5] if d not in phish_by_reg]
     rows = [(d, "phishing") for d in rng.sample(sorted(phish), min(args.per_class, len(phish)))]
     rows += [(d, "benign") for d in rng.sample(benign_pool, args.per_class)]
     rng.shuffle(rows)

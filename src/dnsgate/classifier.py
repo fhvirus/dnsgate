@@ -56,7 +56,10 @@ class Classifier:
                 verdict = await self.classify(domain)
             except Exception as e:
                 log.warning("classification failed for %s: %r", domain, e)
-                self.failed_until[domain] = time.monotonic() + self.retry_after_s
+                now = time.monotonic()
+                # Drop expired backoffs so the dict only holds the last retry_after_s of failures.
+                self.failed_until = {d: t for d, t in self.failed_until.items() if t > now}
+                self.failed_until[domain] = now + self.retry_after_s
                 return None
         self.store.put_verdict(verdict, self.ttl_s)
         log.info(

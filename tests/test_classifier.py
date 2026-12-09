@@ -33,6 +33,15 @@ async def test_failure_is_not_cached_and_backs_off():
     assert len(judge.calls) == 1
 
 
+async def test_expired_backoffs_are_dropped():
+    judge = FakeJudge({})
+    judge.fail = True
+    classifier = Classifier(judge, Store(), ttl_s=60, retry_after_s=0)
+    await classifier.submit("a.com")
+    await classifier.submit("b.com")
+    assert list(classifier.failed_until) == ["b.com"]
+
+
 async def make_gateway(upstream, judge, mode, hold_timeout_s=1.0):
     store = Store()
     classifier = Classifier(judge, store, ttl_s=60)

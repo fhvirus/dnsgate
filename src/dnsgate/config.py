@@ -102,9 +102,10 @@ class Config(BaseModel):
         if not self.llm.model:
             return None
         api_key = os.environ.get(self.llm.api_key_env)
-        if not api_key and not self.llm.base_url:  # local endpoints usually need no key
+        if not api_key:
             log.warning(
-                "%s is not set: LLM calls will fail and unknown domains go unclassified",
+                "%s is not set: unless your endpoint needs no key, LLM calls will fail and"
+                " unknown domains go unclassified",
                 self.llm.api_key_env,
             )
         client = openai.AsyncOpenAI(

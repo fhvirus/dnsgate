@@ -9,7 +9,7 @@ with a user-defined policy to classify domains that no blocklist knows about.
 client ──DNS──▶ gateway ──▶ policy ──hit──▶ allow / block (A 0.0.0.0, AAAA ::, others NODATA)
                               │ miss
                               ▼
-                        classifier (dedup by eTLD+1, bounded concurrency)
+                        classifier (dedup by hostname, bounded concurrency)
                           fetch homepage text (SSRF-safe) ─▶ LLM (your system prompt)
                               │
                         verdict cache (SQLite, TTL) ◀── later queries hit here
@@ -22,7 +22,8 @@ Decision order for a query:
 3. names outside the public DNS (`.lan`, `.arpa`, ...) are allowed
 4. registrable domain (eTLD+1, PSL private suffixes included so `x.github.io` is its own site)
    in the `top_list` → allow
-5. cached LLM verdict for the registrable domain
+5. cached LLM verdict for the full hostname (each `x.weeblysite.com` user site is judged on its
+   own: a builder missing from the PSL would otherwise share one verdict for all its sites)
 6. unknown → classify according to `mode`:
    `open` (allow, classify in background), `hold` (wait up to `hold_timeout_ms`), `closed` (block)
 
@@ -92,11 +93,11 @@ can register fresh domains whenever they like.
 
 | Leak | Mitigation | Status |
 |---|---|---|
-| Visited hostnames | only the registrable domain (eTLD+1) is sent, never the full hostname | done |
+| Visited hostnames | none: the full hostname is sent, since phishing hides in subdomains of free site builders (a fake AT&T login at `<random>.weeblysite.com` looked benign as `weeblysite.com`); top-listed sites never reach the LLM | **residual**, accepted for accuracy |
 | Who visited | no client IP, query log or timing per client is sent; verdicts are shared across clients | done |
 | Private page content | page fetched by the gateway without user cookies, so only public content is sent | done |
 | Internal names | `.lan` and other non-public names (`non-public`) and reverse lookups under `.arpa` (`reverse-lookup`) are allowed before the LLM | done; but still forwarded upstream, see TODO |
-| The network's long-tail browsing: the set of unknown domains and when they were first seen | caching (one call per eTLD+1 per TTL); local model option | **residual**; PSL private suffixes make `name.github.io` its own registrable domain, so it is sent as-is |
+| The network's long-tail browsing: the set of unknown domains and when they were first seen | caching (one call per hostname per TTL); local model option | **residual**; subdomains can carry identifying labels (tracking tokens, device names under dynamic DNS) |
 | Provider retention/training on requests | choose a no-training / zero-retention tier | **todo**: document per provider |
 
 ### Admin page and planned components (attack surface they add)

@@ -7,7 +7,6 @@ from html import escape
 from aiohttp import web
 
 from .gateway import PROVISIONAL_REASONS
-from .policy import registrable
 from .store import Store
 
 # Allowed without an LLM verdict: no classifier, still pending, hold timed out, LLM failed.
@@ -96,13 +95,13 @@ def make_app(
         html_rows = []
         for ts, client, domain, qtype, act, reason in rows:
             confidence = explanation = ""
-            if reason.startswith(("llm:", "cache:")) and (reg := registrable(domain)):
-                if reg not in explanations:
+            if reason.startswith(("llm:", "cache:")):
+                if domain not in explanations:
                     hit = store.db.execute(
-                        "SELECT confidence, reason FROM verdict WHERE domain = ?", (reg,)
+                        "SELECT confidence, reason FROM verdict WHERE domain = ?", (domain,)
                     ).fetchone()
-                    explanations[reg] = (f"{hit[0]:.2f}", hit[1]) if hit else ("", "")
-                confidence, explanation = explanations[reg]
+                    explanations[domain] = (f"{hit[0]:.2f}", hit[1]) if hit else ("", "")
+                confidence, explanation = explanations[domain]
             row_class = "unverdicted" if reason in UNVERDICTED else act
             # Domains and LLM explanations are attacker-controlled: escape every cell.
             cells = (ts, client, domain, qtype, act, reason, confidence, explanation)

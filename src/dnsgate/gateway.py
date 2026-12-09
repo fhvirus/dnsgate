@@ -9,7 +9,7 @@ from typing import Literal
 from dnslib import AAAA, OPCODE, QTYPE, RR, A, DNSRecord
 
 from .classifier import Classifier
-from .policy import Decision, Policy, normalize, registrable
+from .policy import Decision, Policy, normalize
 from .server import Forwarder
 from .store import Store
 
@@ -72,7 +72,7 @@ class Gateway(Forwarder):
 
         # Unknown without a verdict: only "closed" mode fails closed.
         fallback = "block" if self.mode == "closed" else "allow"
-        task = self.classifier.submit(registrable(domain))
+        task = self.classifier.submit(domain)
         if task is None:
             return Decision(fallback, "classify-error")
         if self.mode != "hold":

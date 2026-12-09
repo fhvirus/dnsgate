@@ -30,7 +30,7 @@ def test_load_dataset(tmp_path):
 async def test_run_eval_uses_policy_then_llm():
     store = Store()
     policy = Policy(store, blocklist={"ads.com"}, top={"google.com"})
-    judge = FakeJudge({"bad.xyz": ("phishing", True)})
+    judge = FakeJudge({"www.bad.xyz": ("phishing", True)})
     classifier = Classifier(judge, store, ttl_s=60)
     rows = [("ads.com", "ads_tracking"), ("mail.google.com", "benign"), ("www.bad.xyz", "phishing")]
     results = await run_eval(rows, policy, classifier, concurrency=2)
@@ -39,7 +39,7 @@ async def test_run_eval_uses_policy_then_llm():
         ("allow", "top-list"),
         ("block", "llm"),
     ]
-    assert judge.calls == [("bad.xyz", None)]
+    assert judge.calls == [("www.bad.xyz", None)]
 
 
 def test_summarize_metrics():

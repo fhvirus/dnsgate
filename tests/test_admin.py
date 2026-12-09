@@ -23,7 +23,7 @@ async def test_shows_blocks_with_llm_explanation_escaped():
     store = Store()
     store.log_query("10.0.0.2", "login.evil.com", "A", "block", "llm:phishing", 3.0)
     store.log_query("10.0.0.3", "example.org", "A", "allow", "top-list", 1.0)
-    store.put_verdict(Verdict("evil.com", "phishing", True, 0.9, "<b>fake bank</b>"), 60)
+    store.put_verdict(Verdict("login.evil.com", "phishing", True, 0.9, "<b>fake bank</b>"), 60)
     status, html = await get(store, "secret", "/?action=block")
     assert status == 200
     assert "login.evil.com" in html and "example.org" not in html

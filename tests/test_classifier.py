@@ -67,11 +67,11 @@ def reasons(gw):
 
 async def test_hold_mode_blocks_on_first_query(upstream):
     gw, listener = await make_gateway(
-        upstream, FakeJudge({"casino.bet": ("gambling", True)}), "hold"
+        upstream, FakeJudge({"www.casino.bet": ("gambling", True)}), "hold"
     )
     try:
         first = await ask(listener.port, "www.casino.bet")
-        second = await ask(listener.port, "casino.bet")
+        second = await ask(listener.port, "www.casino.bet")
     finally:
         listener.close()
     assert first.answer[0][0].address == "0.0.0.0"
@@ -110,12 +110,13 @@ async def test_open_and_closed_modes_do_not_wait(upstream, mode, first_ip):
     assert reasons(gw) == ["pending", "cache:benign"]
 
 
-async def test_subdomains_are_classified_once_by_registrable_domain(upstream):
+async def test_each_hostname_is_classified_once(upstream):
+    # Per hostname: user sites on one builder (a.weeblysite.com) each get their own verdict.
     judge = FakeJudge({})
     gw, listener = await make_gateway(upstream, judge, "hold")
     try:
-        for name in ("a.example.com", "b.example.com", "example.com"):
+        for name in ("a.example.com", "a.example.com", "b.example.com"):
             await ask(listener.port, name)
     finally:
         listener.close()
-    assert [c[0] for c in judge.calls] == ["example.com"]
+    assert [c[0] for c in judge.calls] == ["a.example.com", "b.example.com"]

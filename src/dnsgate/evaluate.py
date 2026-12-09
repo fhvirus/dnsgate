@@ -11,7 +11,7 @@ import yaml
 from dnslib import DNSRecord
 
 from .classifier import Classifier
-from .policy import Policy, normalize, registrable
+from .policy import Policy, normalize
 from .server import query_udp
 from .store import Store
 
@@ -51,7 +51,7 @@ async def run_eval(
         async with semaphore:
             start = time.perf_counter()
             try:
-                verdict = await classifier.classify(registrable(name))
+                verdict = await classifier.classify(name)
             except Exception as e:
                 return Result(name, label, "error", repr(e)[:200])
         latency_ms = (time.perf_counter() - start) * 1000

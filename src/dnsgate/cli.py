@@ -10,7 +10,7 @@ import typer
 from . import admin, evaluate, server
 from .config import Config, parse_addr
 from .gateway import Gateway
-from .policy import normalize, registrable
+from .policy import normalize
 from .store import Store
 
 app = typer.Typer(no_args_is_help=True)
@@ -87,8 +87,7 @@ def classify(domain: str, config: ConfigOpt = Path("policy.yaml")) -> None:
     _setup_logging()
     cfg = Config.load(config)
     classifier = _require_classifier(cfg, Store())
-    domain = registrable(normalize(domain)) or normalize(domain)
-    verdict = asyncio.run(classifier.classify(domain))
+    verdict = asyncio.run(classifier.classify(normalize(domain)))
     typer.echo(json.dumps(asdict(verdict), indent=2))
 
 

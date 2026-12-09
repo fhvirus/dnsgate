@@ -114,7 +114,10 @@ class Policy:
             return Decision("allow", reason)
         if reg in self.top:
             return Decision("allow", "top-list")
-        verdict = self.store.get_verdict(reg)
+        # Per hostname, not per registrable domain: user sites on a builder the PSL doesn't
+        # list (x.weeblysite.com) would otherwise share one verdict, and the LLM would judge
+        # the builder's homepage instead of the site.
+        verdict = self.store.get_verdict(domain)
         if verdict is not None:
             return Decision("block" if verdict.block else "allow", f"cache:{verdict.category}")
         return None

@@ -9,6 +9,8 @@ from dnslib import RCODE, DNSRecord
 
 log = logging.getLogger(__name__)
 
+TCP_IDLE_TIMEOUT_S = 10.0  # RFC 7766 suggests seconds, not minutes
+
 
 class Handler(Protocol):
     async def handle(self, data: bytes, via_tcp: bool, client: str) -> bytes | None: ...
@@ -101,14 +103,16 @@ async def _serve_tcp(handler: Handler, reader: asyncio.StreamReader, writer: asy
     client = writer.get_extra_info("peername")[0]
     try:
         while True:
-            (length,) = struct.unpack("!H", await reader.readexactly(2))
-            data = await reader.readexactly(length)
+            # Close idle or slow connections so clients cannot pin file descriptors.
+            async with asyncio.timeout(TCP_IDLE_TIMEOUT_S):
+                (length,) = struct.unpack("!H", await reader.readexactly(2))
+                data = await reader.readexactly(length)
             response = await handler.handle(data, True, client)
             if response is None:
                 break
             writer.write(struct.pack("!H", len(response)) + response)
             await writer.drain()
-    except (asyncio.IncompleteReadError, ConnectionError):
+    except (asyncio.IncompleteReadError, ConnectionError, TimeoutError):
         pass
     finally:
         writer.close()

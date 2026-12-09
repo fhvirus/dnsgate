@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 import openai
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from .classifier import Classifier
 from .fetch import Fetcher
@@ -71,6 +71,13 @@ class Config(BaseModel):
     categories: dict[str, str] = DEFAULT_CATEGORIES
     block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]
     min_confidence: float = 0.6
+
+    @model_validator(mode="after")
+    def _block_categories_exist(self) -> "Config":
+        # A typo here would silently disable blocking for that category.
+        if unknown := set(self.block_categories) - set(self.categories):
+            raise ValueError(f"block_categories not in categories: {sorted(unknown)}")
+        return self
 
     @classmethod
     def load(cls, path: Path) -> "Config":

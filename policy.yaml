@@ -1,6 +1,6 @@
 # dnsgate example configuration. Every key is optional; defaults are shown.
 
-listen: 127.0.0.1:5353        # use :53 (needs root/CAP_NET_BIND_SERVICE) to serve real clients
+listen: 127.0.0.1:5300        # 5353 is mDNS; use :53 (needs root/CAP_NET_BIND_SERVICE) to serve real clients
 upstream: 1.1.1.1:53
 upstream_timeout_s: 3.0
 db: dnsgate.db                # verdicts, query log, LLM token usage

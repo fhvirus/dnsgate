@@ -63,7 +63,7 @@ class AdminConfig(BaseModel):
 
 
 class Config(BaseModel):
-    listen: str = "127.0.0.1:5353"
+    listen: str = "127.0.0.1:5300"  # not 5353: that is mDNS (avahi, browsers)
     upstream: str = "1.1.1.1:53"
     upstream_timeout_s: float = 3.0
     db: str = "dnsgate.db"

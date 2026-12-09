@@ -131,7 +131,7 @@ def injection(
 @app.command("bench")
 def bench_(
     domains: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    server_addr: Annotated[str, typer.Option("--server")] = "127.0.0.1:5353",
+    server_addr: Annotated[str, typer.Option("--server")] = "127.0.0.1:5300",
     rounds: int = 2,
     limit: int = 200,
 ) -> None:

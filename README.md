@@ -37,7 +37,7 @@ uv run python eval/build_dataset.py   # optional: Tranco, OISD and an eval set i
 $EDITOR policy.yaml                   # set llm.model / llm.base_url, lists, mode, categories
 export OPENAI_API_KEY=...             # or whatever llm.api_key_env names
 uv run dnsgate serve -c policy.yaml
-dig @127.0.0.1 -p 5353 example.com
+dig @127.0.0.1 -p 5300 example.com
 # admin page (query log, blocks and LLM explanations): http://127.0.0.1:8053/, password from
 # admin.password in policy.yaml (any username)
 ```

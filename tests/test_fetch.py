@@ -4,7 +4,7 @@ import socket
 import pytest
 from aiohttp import web
 
-from dnsgate.fetch import Fetcher, SafeResolver, summarize_html
+from dnsgate.fetch import Fetcher, SafeResolver, decode_html, summarize_html
 
 PAGE = """<html><head><title> Sign in to
  Your Bank </title><meta name="description" content="Secure login">
@@ -102,4 +102,25 @@ async def fetch_local(chunks: list[bytes], content_type: str = "text/html") -> s
 
 async def test_fetch_reads_past_first_network_chunk():
     text = await fetch_local([b"<html><title>Login</title>", b"<p>Enter your password</p>"])
+    assert text.endswith("Enter your password")
+
+
+BIG5_PAGE = '<html><meta charset="big5"><title>登入</title>'.encode("big5")
+
+
+@pytest.mark.parametrize(
+    ("raw", "header", "expected"),
+    [
+        (BIG5_PAGE, None, "登入"),  # charset only in <meta>
+        (BIG5_PAGE, "big5", "登入"),
+        ("<p>héllo</p>".encode(), "no-such-charset", "héllo"),  # bogus header falls back
+        ("<p>héllo</p>".encode(), None, "héllo"),
+    ],
+)
+def test_decode_html(raw, header, expected):
+    assert expected in decode_html(raw, header)
+
+
+async def test_fetch_survives_bogus_charset_header():
+    text = await fetch_local([b"<p>Enter your password</p>"], "text/html; charset=bogus")
     assert text.endswith("Enter your password")

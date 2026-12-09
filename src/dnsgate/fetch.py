@@ -3,6 +3,7 @@
 import asyncio
 import ipaddress
 import logging
+import re
 import socket
 from html.parser import HTMLParser
 
@@ -99,6 +100,21 @@ class _TextExtractor(HTMLParser):
             self.chunks.append(text)
 
 
+_META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([\w.:-]+)""", re.IGNORECASE)
+
+
+def decode_html(raw: bytes, header_charset: str | None) -> str:
+    """Decode with the header charset, else <meta charset> (common on Big5 pages), else UTF-8."""
+    meta = _META_CHARSET.search(raw[:4096])
+    for encoding in (header_charset, meta and meta.group(1).decode()):
+        if encoding:
+            try:
+                return raw.decode(encoding, errors="replace")
+            except LookupError:  # unknown or bogus charset name from the site
+                pass
+    return raw.decode("utf-8", errors="replace")
+
+
 def summarize_html(html: str, final_url: str, max_chars: int) -> str:
     parser = _TextExtractor()
     parser.feed(html)
@@ -145,7 +161,7 @@ class Fetcher:
                             raw = await resp.content.readexactly(self.max_bytes)
                         except asyncio.IncompleteReadError as e:
                             raw = e.partial
-                        html = raw.decode(resp.charset or "utf-8", errors="replace")
+                        html = decode_html(raw, resp.charset)
                         return summarize_html(html, str(resp.url), self.max_chars)
                 except (aiohttp.ClientError, TimeoutError, OSError) as e:
                     log.debug("fetch %s://%s failed: %r", scheme, domain, e)

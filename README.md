@@ -188,8 +188,11 @@ Before 12/24:
       check (see the IPv6-only limit above)
 - [ ] `min_confidence` is model output the page can influence; decide whether to ignore it for
       `phishing`/`malware`, and add an injection case that asks for low confidence
+- [ ] Keep partial page text on a slow fetch: `readexactly` plus the 3 s total timeout throws
+      away everything already received; read into a buffer and keep it on timeout
 
-Design backlog (see [docs/research.md](docs/research.md) for reading lists):
+Design backlog (see [docs/research.md](docs/research.md) for reading lists;
+minor code notes in [docs/minor-issues.md](docs/minor-issues.md)):
 
 - [ ] **Literature review**: one slide per direction in `docs/research.md`; replace the
       proposal's citation with the ones we actually use

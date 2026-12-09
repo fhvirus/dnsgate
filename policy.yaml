@@ -21,7 +21,7 @@ top_list_size: 10000
 #   closed - block until a verdict says otherwise
 # Answers allowed before a verdict get a 30 s TTL so clients pick up the verdict soon.
 mode: hold
-hold_timeout_ms: 6000
+hold_timeout_ms: 4000            # keep under client DNS timeouts (glibc 5 s); see README
 verdict_ttl_hours: 24
 
 llm:

@@ -76,6 +76,11 @@ dig @127.0.0.1 -p 5300 example.com
 # admin.password in policy.yaml (any username)
 ```
 
+Give clients dnsgate as their **only** DNS server, and keep `hold_timeout_ms` under their
+DNS timeout (glibc gives up on a server after 5 s, Windows after about 1 s). A client that
+times out moves on to its next DNS server, so a second, unfiltered resolver (DHCP often hands
+out two) would answer exactly the domains still being checked.
+
 Any OpenAI-compatible endpoint works (`llm.base_url`); provider-specific request options go in
 `llm.params`. Without `llm.model` the gateway is a plain list-based filter.
 

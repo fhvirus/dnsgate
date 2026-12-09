@@ -92,6 +92,22 @@ def classify(domain: str, config: ConfigOpt = Path("policy.yaml")) -> None:
     typer.echo(json.dumps(asdict(verdict), indent=2))
 
 
+@app.command()
+def clear(
+    config: ConfigOpt = Path("policy.yaml"),
+    verdicts_only: Annotated[
+        bool, typer.Option("--verdicts-only", help="Keep the query log and token usage.")
+    ] = False,
+) -> None:
+    """Empty the database: cached verdicts, query log and token usage. Safe while serving."""
+    cfg = Config.load(config)
+    tables = ["verdict"] if verdicts_only else ["verdict", "query_log", "llm_usage"]
+    store = Store(cfg.db)
+    for table in tables:
+        store.db.execute(f"DELETE FROM {table}")  # fixed names, not user input
+    typer.echo(f"cleared {', '.join(tables)} in {cfg.db}")
+
+
 @app.command("eval")
 def eval_(
     dataset: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],

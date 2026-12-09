@@ -50,6 +50,7 @@ Other commands:
 | Command | Purpose |
 |---|---|
 | `dnsgate classify DOMAIN` | one-off verdict, bypassing lists and cache |
+| `dnsgate clear [--verdicts-only]` | empty the database (verdicts, query log, token usage); `--verdicts-only` re-classifies everything but keeps the logs |
 | `dnsgate eval eval/data/dataset.csv` | precision / recall / FPR, LLM latency and token usage over a labelled `domain,label` CSV |
 | `dnsgate injection eval/injection_cases.yaml` | whether prompt-injection pages flip the verdict |
 | `dnsgate bench DOMAINS --server HOST:PORT` | DNS latency of a running server (run against the gateway and the upstream to compare) |

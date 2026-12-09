@@ -47,6 +47,18 @@ dig @127.0.0.1 -p 5300 example.com
 Any OpenAI-compatible endpoint works (`llm.base_url`); provider-specific request options go in
 `llm.params`. Without `llm.model` the gateway is a plain list-based filter.
 
+Gemini (free tier) through its OpenAI-compatible endpoint, with `GEMINI_API_KEY=...` in `.env`
+(git-ignored; `chmod 600 .env`) and every command run as `uv run --env-file .env dnsgate ...`:
+
+```yaml
+llm:
+  model: gemini-3.5-flash-lite
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  api_key_env: GEMINI_API_KEY
+```
+
+Free-tier prompts may be used by the provider; see the threat model (A2).
+
 Other commands:
 
 | Command | Purpose |
@@ -172,6 +184,9 @@ Before 12/14:
       models best, zero-day drop, cloud privacy) and how our design responds (cheap-first
       cascade, category-decided blocking, minimized data, local option)
 - [ ] Demo: block / allow / cache hit / failed injection
+- [ ] Measure the changes in [docs/case-studies.md](docs/case-studies.md): LLM calls per
+      hostname vs per eTLD+1 on real browsing, false positives from script strings, the
+      lookalike prompt line (guthib.com flips between phishing and suspicious)
 - [ ] Start the lead-time experiment: fresh phishing domains not on OISD today, judge now,
       re-check OISD in a few days
 
@@ -215,7 +230,9 @@ minor code notes in [docs/minor-issues.md](docs/minor-issues.md)):
       brand-as-substring (combosquatting); block outright or pass "looks like X" to the LLM as
       evidence. Eval: dnstwist permutations of top-list and protected domains
 - [ ] **Defaults**: `hold` mode; block `phishing`, `malware` by default; `suspicious` logged,
-      never blocked; ads/tracking via OISD rather than the LLM (ad hosts rarely have a homepage)
+      never blocked (the example `policy.yaml` blocks it for now: see
+      [docs/case-studies.md](docs/case-studies.md)); ads/tracking via OISD rather than the LLM
+      (ad hosts rarely have a homepage)
 - [ ] **Setup wizard**: presets Security (default), Family (+adult, gambling),
       Privacy (+ads/tracking lists); pick LLM endpoint (cloud minimized / local); protected brands
 - [ ] **Admin page** (`src/dnsgate/admin.py`; read-only today):

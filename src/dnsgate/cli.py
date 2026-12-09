@@ -45,8 +45,6 @@ def serve(config: ConfigOpt = Path("policy.yaml")) -> None:
 
     async def main() -> None:
         classifier = cfg.build_classifier(store)
-        if classifier is None:
-            logging.warning("llm.model not set: unknown domains are allowed unclassified")
         handler = Gateway(
             policy,
             store,
@@ -61,7 +59,15 @@ def serve(config: ConfigOpt = Path("policy.yaml")) -> None:
         logging.info("listening on %s:%d (udp+tcp), mode=%s", host, listener.port, cfg.mode)
         if cfg.admin.password:
             admin_host, admin_port = parse_addr(cfg.admin.listen, 8053)
-            await admin.start(store, cfg.admin.password, admin_host, admin_port)
+            llm = f"{cfg.llm.model} at {cfg.llm.base_url or 'the provider default URL'}"
+            await admin.start(
+                store,
+                cfg.admin.password,
+                admin_host,
+                admin_port,
+                llm if cfg.llm.model else "not configured",
+                cfg.setup_warnings(),
+            )
             logging.info("admin page on http://%s:%d/", admin_host, admin_port)
         await asyncio.Event().wait()
 

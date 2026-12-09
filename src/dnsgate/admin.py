@@ -6,27 +6,53 @@ from html import escape
 
 from aiohttp import web
 
+from .gateway import PROVISIONAL_REASONS
 from .policy import registrable
 from .store import Store
+
+# Allowed without an LLM verdict: no classifier, still pending, hold timed out, LLM failed.
+UNVERDICTED = PROVISIONAL_REASONS | {"unclassified"}
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
 <title>dnsgate</title>
 <style>
-body {{ font: 14px system-ui, sans-serif; margin: 1.5rem; }}
-table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ text-align: left; padding: .25rem .5rem; border-bottom: 1px solid #ddd; }}
-.block {{ color: #b00020; font-weight: 600; }}
-nav a {{ margin-right: 1rem; }}
+body {{ font: 14px system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1f2328; }}
+header {{ background: #1f3a5f; color: #fff; padding: .8rem 1.5rem; }}
+header h1 {{ margin: 0; font-size: 1.3rem; }}
+header p {{ margin: .2rem 0 0; opacity: .8; }}
+main {{ padding: 1rem 1.5rem; }}
+.warn {{ background: #fff4d6; border-left: 4px solid #e0a100; padding: .5rem .8rem;
+  margin-bottom: .5rem; }}
+.stats span {{ display: inline-block; padding: .3rem .7rem; margin-right: .5rem;
+  border-radius: 1rem; font-weight: 600; }}
+.s-allow {{ background: #dcf3e3; color: #1a7f37; }}
+.s-block {{ background: #fde2e1; color: #b42318; }}
+.s-unverdicted {{ background: #fff4d6; color: #8a6100; }}
+nav {{ margin: 1rem 0 .5rem; }}
+nav a {{ margin-right: 1rem; color: #1f3a5f; }}
+table {{ border-collapse: collapse; width: 100%; background: #fff; }}
+th {{ background: #e8ecf1; }}
+th, td {{ text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #e3e6ea; }}
+tr.allow td:nth-child(5) {{ color: #1a7f37; font-weight: 600; }}
+tr.block {{ background: #fdf0ef; }}
+tr.block td:nth-child(5) {{ color: #b42318; font-weight: 600; }}
+tr.unverdicted {{ background: #fffaeb; }}
+tr.unverdicted td:nth-child(5) {{ color: #8a6100; font-weight: 600; }}
 </style></head><body>
-<h1>dnsgate</h1>
-<p>{summary}</p>
-<nav><a href="?">all</a><a href="?action=block">blocked</a><a href="?action=allow">allowed</a></nav>
+<header><h1>dnsgate</h1><p>LLM: {llm}</p></header>
+<main>
+{warnings}
+<div class="stats">{stats}</div>
+<nav><a href="?">all</a><a href="?action=block">blocked</a><a href="?action=allow">allowed</a>
+</nav>
 <table>
 <tr><th>time</th><th>client</th><th>domain</th><th>type</th><th>action</th><th>reason</th>
 <th>LLM explanation</th></tr>
 {rows}
 </table>
+<p>Showing the latest {shown}. Refreshes every 5 s.</p>
+</main>
 </body></html>"""
 
 
@@ -42,7 +68,13 @@ def _authorized(request: web.Request, password: str) -> bool:
     return secrets.compare_digest(given.encode(), password.encode())
 
 
-def make_app(store: Store, password: str, limit: int = 200) -> web.Application:
+def make_app(
+    store: Store,
+    password: str,
+    llm: str = "not configured",
+    setup_warnings: list[str] = (),
+    limit: int = 200,
+) -> web.Application:
     async def index(request: web.Request) -> web.Response:
         if not _authorized(request, password):
             return web.Response(status=401, headers={"WWW-Authenticate": 'Basic realm="dnsgate"'})
@@ -54,6 +86,12 @@ def make_app(store: Store, password: str, limit: int = 200) -> web.Application:
             (*args, limit),
         ).fetchall()
         counts = dict(store.db.execute("SELECT action, COUNT(*) FROM query_log GROUP BY action"))
+        unverdicted = store.db.execute(
+            f"SELECT COUNT(*) FROM query_log WHERE action = 'allow'"
+            f" AND reason IN ({','.join('?' * len(UNVERDICTED))})",
+            tuple(UNVERDICTED),
+        ).fetchone()[0]
+
         explanations: dict[str, str] = {}
         html_rows = []
         for ts, client, domain, qtype, act, reason in rows:
@@ -65,28 +103,49 @@ def make_app(store: Store, password: str, limit: int = 200) -> web.Application:
                     ).fetchone()
                     explanations[reg] = hit[0] if hit else ""
                 explanation = explanations[reg]
+            row_class = "unverdicted" if reason in UNVERDICTED else act
             # Domains and LLM explanations are attacker-controlled: escape every cell.
             cells = (ts, client, domain, qtype, act, reason, explanation)
-            row_class = ' class="block"' if act == "block" else ""
             html_rows.append(
-                f"<tr{row_class}>" + "".join(f"<td>{escape(str(c))}</td>" for c in cells) + "</tr>"
+                f'<tr class="{escape(row_class)}">'
+                + "".join(f"<td>{escape(str(c))}</td>" for c in cells)
+                + "</tr>"
             )
-        summary = (
-            f"{sum(counts.values())} queries logged: {counts.get('allow', 0)} allowed, "
-            f"{counts.get('block', 0)} blocked. Showing the latest {len(rows)}."
+
+        warnings = list(setup_warnings)
+        if unverdicted:
+            warnings.append(
+                f"{unverdicted} queries were allowed without an LLM verdict"
+                " (unclassified, pending, hold timeout or LLM error)."
+            )
+        stats = (
+            f'<span class="s-allow">{counts.get("allow", 0)} allowed</span>'
+            f'<span class="s-block">{counts.get("block", 0)} blocked</span>'
+            f'<span class="s-unverdicted">{unverdicted} without verdict</span>'
         )
-        return web.Response(
-            text=PAGE.format(summary=summary, rows="\n".join(html_rows)),
-            content_type="text/html",
+        page = PAGE.format(
+            llm=escape(llm),
+            warnings="".join(f'<div class="warn">⚠ {escape(w)}</div>' for w in warnings),
+            stats=stats,
+            rows="\n".join(html_rows),
+            shown=len(rows),
         )
+        return web.Response(text=page, content_type="text/html")
 
     app = web.Application()
     app.router.add_get("/", index)
     return app
 
 
-async def start(store: Store, password: str, host: str, port: int) -> web.AppRunner:
-    runner = web.AppRunner(make_app(store, password))
+async def start(
+    store: Store,
+    password: str,
+    host: str,
+    port: int,
+    llm: str = "not configured",
+    setup_warnings: list[str] = (),
+) -> web.AppRunner:
+    runner = web.AppRunner(make_app(store, password, llm, setup_warnings))
     await runner.setup()
     await web.TCPSite(runner, host, port).start()
     return runner

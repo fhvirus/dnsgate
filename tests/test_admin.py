@@ -6,8 +6,8 @@ from dnsgate.admin import make_app
 from dnsgate.store import Store, Verdict
 
 
-async def get(store: Store, password: str | None, path: str = "/"):
-    async with TestClient(TestServer(make_app(store, "secret"))) as client:
+async def get(store: Store, password: str | None, path: str = "/", warnings=()):
+    async with TestClient(TestServer(make_app(store, "secret", "m", list(warnings)))) as client:
         token = base64.b64encode(f"admin:{password}".encode()).decode()
         headers = {"Authorization": f"Basic {token}"} if password else {}
         resp = await client.get(path, headers=headers)
@@ -28,3 +28,13 @@ async def test_shows_blocks_with_llm_explanation_escaped():
     assert status == 200
     assert "login.evil.com" in html and "example.org" not in html
     assert "&lt;b&gt;fake bank&lt;/b&gt;" in html and "<b>fake bank" not in html
+
+
+async def test_warns_about_setup_and_unverdicted_queries():
+    store = Store()
+    store.log_query("10.0.0.2", "new.example", "A", "allow", "unclassified", 1.0)
+    store.log_query("10.0.0.2", "other.example", "A", "allow", "hold-timeout", 1.0)
+    _, html = await get(store, "secret", warnings=["llm.model is not set"])
+    assert "llm.model is not set" in html
+    assert "2 queries were allowed without an LLM verdict" in html
+    assert '<tr class="unverdicted">' in html

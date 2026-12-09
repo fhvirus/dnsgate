@@ -104,16 +104,23 @@ class Config(BaseModel):
         top = load_top_list(self.top_list, self.top_list_size) if self.top_list else set()
         return Policy(store, set(self.allow), set(self.block), blocklist, top)
 
+    def setup_warnings(self) -> list[str]:
+        """Setup problems that leave unknown domains unclassified (logged and shown in admin)."""
+        if not self.llm.model:
+            return ["llm.model is not set: unknown domains are allowed without classification"]
+        if not os.environ.get(self.llm.api_key_env):
+            return [
+                f"{self.llm.api_key_env} is not set: unless your endpoint needs no key, LLM calls"
+                " will fail and unknown domains go unclassified"
+            ]
+        return []
+
     def build_classifier(self, store: Store) -> Classifier | None:
+        for warning in self.setup_warnings():
+            log.warning(warning)
         if not self.llm.model:
             return None
         api_key = os.environ.get(self.llm.api_key_env)
-        if not api_key:
-            log.warning(
-                "%s is not set: unless your endpoint needs no key, LLM calls will fail and"
-                " unknown domains go unclassified",
-                self.llm.api_key_env,
-            )
         client = openai.AsyncOpenAI(
             api_key=api_key or "unused",
             base_url=self.llm.base_url,

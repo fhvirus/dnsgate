@@ -52,17 +52,182 @@ Other commands:
 | `dnsgate injection eval/injection_cases.yaml` | whether prompt-injection pages flip the verdict |
 | `dnsgate bench DOMAINS --server HOST:PORT` | DNS latency of a running server (run against the gateway and the upstream to compare) |
 
-## Security notes
+## Threat model
 
-- **Prompt injection**: page text is fenced with a per-request random tag and declared
-  untrusted; the block decision is derived from the category, not from model output fields.
-- **SSRF / DNS rebinding**: the fetcher resolves through the upstream (not through the gateway
-  itself) and refuses private, loopback and link-local addresses, so a domain pointed at
-  `192.168.1.1` cannot make the gateway read an internal page and send it to the LLM provider.
-- **Fail behaviour**: LLM errors are not cached and back off for 60 s; answers allowed before a
-  verdict exists get a 30 s TTL so clients re-ask soon.
-- **Known limits**: cloaking (serving crawlers a clean page), phishing hosted under a top-list
-  registrable domain, and DoH/DoT clients that bypass the gateway entirely.
+### Setting
+
+dnsgate is the resolver for a **household or campus network**. The admin (parent, IT staff)
+is trusted and runs the gateway; clients get it via DHCP. Users range from family members to
+semi-trusted students. The LLM is a **cloud endpoint by default, with minimized data**; a
+local model (any OpenAI-compatible server, e.g. Ollama, via `llm.base_url`) is an option.
+
+Assets: (1) users, kept away from phishing, malware and content the policy forbids;
+(2) users' browsing privacy; (3) the internal network the gateway sits in.
+
+Scope rule: we defend against what our method **adds** to a plain DNS blocklist: judging
+attacker-controlled content with an LLM, fetching that content, and sending data to an
+LLM provider. Attacks that already exist for any ordinary DNS resolver are out of scope
+but listed below.
+
+### In scope
+
+**A1. Malicious site operators.** They control the domain and everything it serves, and
+can register fresh domains whenever they like.
+
+| Attack | Mitigation | Status |
+|---|---|---|
+| Fresh domain no blocklist knows yet | LLM classifies unknown eTLD+1 | done, accuracy not yet measured |
+| Prompt injection in page text | random per-request fence, page declared untrusted; block derived from category + `min_confidence`, not from a model "block" field | done; `dnsgate injection` cases, results not yet recorded |
+| Slow or broken page so the first visit passes (`hold` allows after `hold_timeout_ms`, `open` always allows first) | 30 s TTL on unverdicted answers; `closed` mode blocks instead | **gap**: first visit leaks in `open`/`hold` |
+| Cloaking: clean page for our fetcher (by IP, UA, referrer, JS-only content) | browser UA; LLM can still judge the name when the page says little | **gap**; fetcher IP is the gateway's and no JS runs |
+| Bait-and-switch: benign while classified, malicious afterwards | verdict TTL (`verdict_ttl_hours`, 24 h) | **gap** within the TTL |
+| SSRF / DNS rebinding: domain points at an internal IP so the gateway reads an internal page and sends it to the LLM | fetcher resolves via upstream, refuses private/loopback/link-local addresses | done |
+| Exploiting the fetcher (malicious HTML, huge bodies) | no JS execution, `max_bytes`/`max_chars`/timeouts | done (aiohttp parser is the remaining surface) |
+| Crawler reveals the gateway: the fetch tells the operator that a network behind this IP looked them up | none | **gap**, document |
+
+**A2. Curious LLM provider.** Honest about answering but keeps and reads what it receives.
+
+| Leak | Mitigation | Status |
+|---|---|---|
+| Visited hostnames | only the registrable domain (eTLD+1) is sent, never the full hostname | done |
+| Who visited | no client IP, query log or timing per client is sent; verdicts are shared across clients | done |
+| Private page content | page fetched by the gateway without user cookies, so only public content is sent | done |
+| Internal names | `.lan`, `.arpa` and other non-public names are allowed before the LLM | done |
+| The network's long-tail browsing: the set of unknown domains and when they were first seen | caching (one call per eTLD+1 per TTL); local model option | **residual**; PSL private suffixes make `name.github.io` its own registrable domain, so it is sent as-is |
+| Provider retention/training on requests | choose a no-training / zero-retention tier | **todo**: document per provider |
+
+### Planned components (attack surface they add)
+
+**Admin page.** Meant to be reachable only by the DNS admin (bound to localhost or a management
+network, login required), so set up correctly it adds no surface reachable by LAN clients or
+the internet. Risks that remain even then:
+- **Misconfiguration**: bound to `0.0.0.0`, default credentials. Mitigate with a safe default
+  bind, no default password (the setup wizard sets one), refusing to start otherwise.
+- **Attacker-controlled data in the UI**: domain names, page titles and the LLM's `reason`
+  (which page text can influence) are shown to the admin. Escape everything (stored XSS).
+- **Attacks through the admin's browser**: a malicious page the admin visits can send
+  requests to the admin page (CSRF) or use DNS rebinding to reach it. Mitigate with CSRF
+  tokens, a `Host` header check and `SameSite` cookies; the gateway can also refuse to answer
+  public names with its own or other private IPs.
+- **Privacy**: the query log is per-client browsing history (see "Under discussion").
+
+**JavaScript rendering (if added).** A headless browser runs attacker code.
+- Chromium's own sandbox is often turned off in containers (`--no-sandbox`, running as root).
+  Run the renderer non-root, sandbox on, in its own container with CPU, memory and time limits,
+  and a fresh profile per page.
+- The browser resolves and fetches subresources itself, so our SSRF guard does not cover it.
+  The renderer's network must be egress-only, with private ranges firewalled.
+- Fingerprintable headless browsers make cloaking easier, not harder.
+
+### Under discussion (not yet decided)
+
+- **Abusive LAN clients.** Anyone who can query the resolver can send random unknown domains,
+  and each one costs a fetch and a paid LLM call (cost DoS). The cost comes from our method, so
+  under the scope rule it may belong in scope. Today concurrency is capped at
+  `llm.max_concurrency` but the queue and token spend are unbounded.
+- **Users bypassing policy** (kids, students): DoH/DoT, VPNs, hardcoded resolvers, raw IPs.
+- **User privacy against the admin**: `query_log` stores client IP, domain and time, i.e. each
+  user's browsing history, readable by whoever runs the gateway. Open: retention period,
+  whether to log allowed queries at all, per-client vs. aggregated logs, telling users they
+  are logged.
+
+### Out of scope (known limits)
+
+- **Compromised endpoints or a malicious admin.**
+- **Encrypted DNS bypass**: clients using DoH/DoT/VPN never reach the gateway. Mitigation is a
+  network policy (block port 853 and known DoH endpoints), not ours.
+- **Phishing on big platforms**: pages under top-list registrable domains (Google Forms,
+  shared hosting) are allowed; DNS cannot see URL paths.
+- **Network-level attackers**: spoofed upstream replies, cache poisoning (no DNSSEC validation
+  in the PoC).
+- **Generic resolver attacks**: amplification/reflection if exposed publicly (bind to the LAN
+  only), DNS tunnelling and exfiltration, NXDOMAIN floods.
+
+## TODO
+
+Presentation (Group 3): **12/14**. Final submission (slides, demo video, GitHub): **12/24 23:59**.
+
+Before 12/14:
+
+- [ ] Run `eval/build_dataset.py` + `dnsgate eval` with 1-2 models; record confusion matrix,
+      FPR, latency, tokens/call in `eval/results/` and the slides
+- [ ] Run `dnsgate injection` and `dnsgate bench` (gateway vs upstream); record results
+- [ ] Market: pick a primary customer; TAM/SAM/SOM with sources; competitor pricing table
+      (NextDNS, DNSFilter, Cloudflare Gateway, Cisco Umbrella, 中華電信色情守門員, Quad101);
+      cost per user per month from measured tokens
+- [ ] Literature: say what Bui et al. (CoNEXT 2024) found (prompting weak, fine-tuned small
+      models best, zero-day drop, cloud privacy) and how our design responds (cheap-first
+      cascade, category-decided blocking, minimized data, local option)
+- [ ] Demo: block / allow / cache hit / failed injection
+- [ ] Start the lead-time experiment: fresh phishing domains not on OISD today, judge now,
+      re-check OISD in a few days
+
+Before 12/24:
+
+- [ ] Eval methodology: report at a realistic base rate (FPR per 1000 unknown domains), harder
+      benign set (long tail), snapshot pages at build time, report fetch-failure rate and how
+      many phishing domains the top list excludes
+- [ ] Baselines: OISD only, lexical model on the name, LLM name-only, LLM name+page, local model,
+      filtering resolvers (Cloudflare 1.1.1.2/1.1.1.3, Quad9, AdGuard Family) and APIs
+      (Google Web Risk / Safe Browsing, OpenAI Moderation); see [docs/research.md](docs/research.md)
+- [ ] Extend the dataset beyond phishing: ads/tracking, adult, gambling
+- [ ] Real trace on 3-5 users: share of queries reaching the LLM, cache hit rate, added
+      latency in `hold`, tokens/user/day; collect user feedback
+- [ ] Decide the "under discussion" threats; if cost DoS is in scope, add per-client rate
+      limit, queue cap and daily token budget
+- [ ] Close or document A1 gaps (first-visit leak, cloaking, bait-and-switch, crawler exposure)
+- [ ] Document provider retention settings for the default cloud model
+- [ ] README reproduces every number in the slides
+
+Design backlog (see [docs/research.md](docs/research.md) for reading lists):
+
+- [ ] **Literature review**: one slide per direction in `docs/research.md`; replace the
+      proposal's citation with the ones we actually use
+- [ ] **Market data**: sources listed in `docs/research.md`; every number in the slides cited
+- [ ] **Look-alike domains**: deterministic check before the LLM. Compare the unknown eTLD+1
+      against the top list and an admin "protected brands" list (e.g. the campus's own
+      domains) by Unicode confusable skeleton (UTS #39), punycode/IDN, edit distance 1-2 and
+      brand-as-substring (combosquatting); block outright or pass "looks like X" to the LLM as
+      evidence. Eval: dnstwist permutations of top-list and protected domains
+- [ ] **Defaults**: `hold` mode; block `phishing`, `malware` by default; `suspicious` logged,
+      never blocked; ads/tracking via OISD rather than the LLM (ad hosts rarely have a homepage)
+- [ ] **Setup wizard**: presets Security (default), Family (+adult, gambling),
+      Privacy (+ads/tracking lists); pick LLM endpoint (cloud minimized / local); protected brands
+- [ ] **Admin page** (served by the gateway, aiohttp already a dependency; LAN-only, login,
+      CSRF token; add it to the threat model):
+  - [ ] add/remove allow and block entries
+  - [ ] "Something stopped working": blocks in the last N minutes for this client (from
+        `query_log`), one click to allow for 1 h or for good
+  - [ ] query log with filters (client, action, reason)
+  - [ ] analytics: block rate over time, by reason/category, LLM calls, tokens and cost
+  - [ ] future: alerts when block rate leaves its baseline; bisect tool for breakage
+- [ ] **Classification**: today one call per domain, one shared system prompt, categories as
+      one-line descriptions in `policy.yaml`, single label. Consider multi-label output
+      (`[{category, confidence}]`) and few-shot examples per category; per-category prompts
+      only if one category's precision stays bad
+- [ ] **Moderation signals**: evaluate Llama Guard / ShieldGemma (local) and OpenAI Moderation
+      as an injection-resistant second opinion for `adult`
+- [ ] **Systematic coverage**: map attacks we detect to MITRE ATT&CK, attacks on dnsgate itself
+      to OWASP Top 10 for LLM Applications / MITRE ATLAS (and OWASP Top 10 for the admin page);
+      comparisons with products go in the report
+      ([docs/research.md](docs/research.md#systematic-coverage))
+- [ ] **List-disagreement eval**: OISD vs. StevenBlack (Pi-hole default) set differences
+      ([workflow](docs/research.md#list-disagreement-evaluation))
+- [ ] **Two-axis verdict**: one call returns `threat` (benign/phishing/malware/suspicious) and
+      `content` (benign/adult/gambling/ads_tracking/content_farm/...); block if either is in
+      `block_categories`. Fixes "gambling site that also phishes" being allowed when only
+      security categories are blocked
+- [ ] **`content_farm` category** (not blocked by default); compare with the 終結內容農場
+      (Content Farm Terminator) list. Misinformation stays out of scope: judging truth per site
+      is unreliable and contentious
+- [ ] **Scam-page script signals**: regex over raw `<script>` text before it is stripped
+      (`pushState`/`replaceState` inside a `popstate` handler, `onbeforeunload`,
+      `requestFullscreen`, alert loops); pass hits to the LLM as evidence, not as a verdict.
+      Strong for tech-support scams / browser lockers, weak for credential phishing; misses
+      external and obfuscated JS. JS rendering only after the sandbox requirements above
+- [ ] **Report limitations**: no message to the user while held or blocked (DNS cannot carry
+      one; an HTTPS block page needs a client-trusted CA); deployment next to an org's DNS is
+      out of PoC scope (PoC is a plain forwarder)
 
 ## Development
 

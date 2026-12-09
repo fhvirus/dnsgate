@@ -61,7 +61,8 @@ class SafeResolver(AbstractResolver):
 
 
 class _TextExtractor(HTMLParser):
-    SKIP = {"script", "style", "noscript", "template", "svg", "head"}
+    # Not "head": `</head>` is optional in HTML, and skipping it would drop the whole body.
+    SKIP = {"script", "style", "noscript", "template", "svg"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)

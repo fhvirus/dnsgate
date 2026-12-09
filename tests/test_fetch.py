@@ -19,6 +19,11 @@ def test_summarize_html_keeps_visible_text_only():
     assert "token" not in text and "color" not in text and "enable js" not in text
 
 
+def test_summarize_html_without_closing_head_keeps_body():
+    html = "<html><head><title>Login</title><body><h1>Enter your password</h1>"
+    assert summarize_html(html, "u", 2000).endswith("Enter your password")
+
+
 def test_summarize_html_truncates():
     assert len(summarize_html(PAGE, "https://x", 30)) == 30
 

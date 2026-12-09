@@ -70,6 +70,7 @@ def test_lookup_order(store):
     assert policy.lookup("doubleclick.net").reason == "blocklist"
     assert policy.lookup("mail.google.com").reason == "top-list"
     assert policy.lookup("nas.lan").reason == "non-public"
+    assert policy.lookup("168.30.112.140.in-addr.arpa").reason == "reverse-lookup"
     assert policy.lookup("unknown.org") is None
 
 

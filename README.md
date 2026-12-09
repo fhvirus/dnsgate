@@ -94,7 +94,7 @@ can register fresh domains whenever they like.
 | Visited hostnames | only the registrable domain (eTLD+1) is sent, never the full hostname | done |
 | Who visited | no client IP, query log or timing per client is sent; verdicts are shared across clients | done |
 | Private page content | page fetched by the gateway without user cookies, so only public content is sent | done |
-| Internal names | `.lan`, `.arpa` and other non-public names are allowed before the LLM | done |
+| Internal names | `.lan` and other non-public names (`non-public`) and reverse lookups under `.arpa` (`reverse-lookup`) are allowed before the LLM | done; but still forwarded upstream, see TODO |
 | The network's long-tail browsing: the set of unknown domains and when they were first seen | caching (one call per eTLD+1 per TTL); local model option | **residual**; PSL private suffixes make `name.github.io` its own registrable domain, so it is sent as-is |
 | Provider retention/training on requests | choose a no-training / zero-retention tier | **todo**: document per provider |
 
@@ -145,6 +145,9 @@ that remain:
   in the PoC).
 - **Generic resolver attacks**: amplification/reflection if exposed publicly (bind to the LAN
   only), DNS tunnelling and exfiltration, NXDOMAIN floods.
+- **New TLDs**: the public suffix list is a bundled offline snapshot (tldextract), so domains
+  under a TLD delegated after that snapshot look non-public and are allowed unclassified.
+  Update the `tldextract` package to refresh it.
 - **IPv6-only sites** (design choice): the fetcher resolves A records only, which keeps the
   SSRF check to one address family. A site reachable only over IPv6 is never fetched and is
   judged by its name alone. DNS answers to clients are unaffected (AAAA is forwarded and
@@ -185,6 +188,9 @@ Before 12/24:
 - [ ] Close or document A1 gaps (first-visit leak, cloaking, bait-and-switch, crawler exposure)
 - [ ] Document provider retention settings for the default cloud model
 - [ ] README reproduces every number in the slides
+- [ ] Answer private reverse zones (`10.in-addr.arpa`, `168.192.in-addr.arpa`, ...; RFC 6303)
+      and local names (`.lan`, `.local`, `.internal`) locally instead of forwarding them, so the
+      upstream does not learn the internal network layout
 - [ ] Query log retention: delete `query_log` rows older than a `log_retention_days` setting
       (and expired `verdict` rows) at startup and hourly; ties into the privacy discussion
 - [ ] Fetch over IPv6 too: also query AAAA in `SafeResolver` and apply the same public-address

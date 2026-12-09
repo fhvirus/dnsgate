@@ -109,7 +109,9 @@ class Policy:
             return Decision("block", "blocklist")
         reg = registrable(domain)
         if reg is None:
-            return Decision("allow", "non-public")
+            # Reverse lookups (PTR) have no site to judge; label them apart from local names.
+            reason = "reverse-lookup" if domain.endswith(".arpa") else "non-public"
+            return Decision("allow", reason)
         if reg in self.top:
             return Decision("allow", "top-list")
         verdict = self.store.get_verdict(reg)

@@ -1,68 +1,136 @@
-# PPC2026F-FP
+# dnsgate
 
-PPC 2026 Fall Group 3 Final Project — **dnsgate**, a DNS filtering gateway that uses an LLM
-with a user-defined policy to classify domains that no blocklist knows about.
+**PPC 2026 Fall, Group 3 final project.**
+
+Blocklists only know about bad domains once someone has reported them. A phishing site
+registered this morning isn't on any list yet. dnsgate is a DNS server for a home or campus
+network that handles exactly those domains: when a client looks up a name that no list knows,
+dnsgate reads the site's homepage and asks an LLM what kind of site it is. Your policy, not
+the model, then decides whether that kind of site is blocked.
+
+Known-good and known-bad domains never reach the LLM: blocklists, a top-sites list and a
+cache answer them first, so most queries cost nothing extra.
+
+## Contents
+
+- [TODO](#todo)
+- [Getting started](#getting-started)
+- [How it works](#how-it-works)
+- [Security](#security)
+- [Documentation](#documentation)
+- [Development](#development)
+
+## TODO
+
+### Before the presentation (12/14)
+
+- [ ] Decide which model(s) to evaluate and use
+- [ ] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
+      ([how](docs/usage.md#evaluation))
+- [ ] Market: primary customer, TAM/SAM/SOM with sources, competitor pricing, cost per user
+      per month
+- [ ] Literature: Bui et al. (CoNEXT 2024) and how our design responds; one slide per
+      direction in [research](docs/research.md#literature-review)
+- [ ] Demo: block, allow, cache hit, failed injection, the AT&T-on-Weebly case; backup video
+- [ ] Check the [case-study](docs/case-studies.md) changes on real browsing (LLM calls per
+      hostname, false positives from script text)
+- [ ] Start the lead-time experiment: fresh phishing not yet on OISD, re-check OISD later
+
+### Before the final submission (12/24)
+
+- [ ] Eval methodology: page snapshots, harder benign set, realistic base rate, fetch-failure
+      rate, more categories (ads, adult, gambling)
+- [ ] Baselines: OISD only, lexical model, LLM name-only vs name+page, local model, filtering
+      resolvers, Google Web Risk ([research](docs/research.md#baselines-and-second-opinions))
+- [ ] Real trace with 3–5 users
+- [ ] Decide the "under discussion" threats (cost DoS, bypass, privacy against the admin)
+- [ ] Close or document the A1 gaps ([threat model](docs/threat-model.md#in-scope))
+- [ ] Document provider data retention
+- [ ] `min_confidence` for `phishing`/`malware`: decide whether to ignore it
+- [ ] Code: answer private reverse zones locally, query log retention, `query_log(ts)` index,
+      keep partial page on fetch timeout, IPv6 fetch, the flaky test
+- [ ] Every number in the slides reproducible from the repo; final demo video
+
+Unscheduled ideas: [design backlog](docs/backlog.md).
+
+## Getting started
+
+Requires [uv](https://docs.astral.sh/uv/) and an LLM API key (OpenAI-compatible; Gemini's
+free tier works).
+
+```sh
+uv sync
+cp dnsgate.example.yaml dnsgate.yaml   # then set llm.model and admin.password in it
+echo 'OPENAI_API_KEY=...' > .env && chmod 600 .env
+uv run --env-file .env dnsgate serve
+dig @127.0.0.1 -p 5300 example.com
+```
+
+Open http://127.0.0.1:8053/ to see every query, whether it was allowed or blocked, and why.
+
+There are two config files:
+
+- **`dnsgate.yaml`** describes this machine: addresses, database, LLM endpoint, admin page. It
+  is not in git; copy it from `dnsgate.example.yaml`.
+- **`policy.yaml`** describes what gets blocked: lists, categories, how to treat unknown
+  domains. It is in git.
+
+Two things to know before using it on a real network:
+
+- Make dnsgate the clients' **only** DNS server. A client that waits too long asks its next
+  server, and an unfiltered second server would answer exactly the domains being checked.
+- After changing the model, prompt or categories, run `uv run dnsgate clear --verdicts-only`
+  so old verdicts don't hide the change.
+
+Configuration details, all commands, cache clearing and evaluation: **[docs/usage.md](docs/usage.md)**.
 
 ## How it works
 
 ```
-client ──DNS──▶ gateway ──▶ policy ──hit──▶ allow / block (A 0.0.0.0, AAAA ::, others NODATA)
-                              │ miss
-                              ▼
-                        classifier (dedup by eTLD+1, bounded concurrency)
-                          fetch homepage text (SSRF-safe) ─▶ LLM (your system prompt)
-                              │
-                        verdict cache (SQLite, TTL) ◀── later queries hit here
+client ──DNS──▶ gateway ──▶ lists, top sites, cache ──known──▶ allow / block
+                                   │ unknown
+                                   ▼
+                       fetch the homepage ─▶ LLM picks a category
+                                   │
+                       policy: is that category blocked? ─▶ answer, and cache the verdict
 ```
 
-Decision order for a query:
+1. Your own allow and block lists, then blocklists such as OISD.
+2. Popular sites (Tranco top 10k) are allowed without asking the LLM.
+3. A cached verdict, if this hostname was judged recently.
+4. Otherwise dnsgate fetches the homepage, and the LLM picks one category (benign, phishing,
+   malware, adult, …). The model only names the category; `policy.yaml` decides whether it
+   blocks, so a page can't talk the model into "don't block me".
 
-1. manual `allow`, then manual `block` (suffix match)
-2. `blocklists` (suffix match) — checked before the top list, since ad/tracker domains rank high
-3. names outside the public DNS (`.lan`, `.arpa`, ...) are allowed
-4. registrable domain (eTLD+1, PSL private suffixes included so `x.github.io` is its own site)
-   in the `top_list` → allow
-5. cached LLM verdict for the registrable domain
-6. unknown → classify according to `mode`:
-   `open` (allow, classify in background), `hold` (wait up to `hold_timeout_ms`), `closed` (block)
+While a new domain is being judged, `mode` decides what the client gets: wait for the verdict
+(`hold`, the default), allow now (`open`), or block until judged (`closed`).
 
-The LLM only picks a **category**; whether that blocks is decided by `block_categories` and
-`min_confidence` in the config, so text on a page cannot talk the model into "block: false".
+More, including why each hostname is judged separately: **[docs/design.md](docs/design.md)**.
 
-## Quick start
+## Security
 
-```sh
-uv sync
-uv run python eval/build_dataset.py   # optional: Tranco, OISD and an eval set into lists/, eval/data/
-$EDITOR policy.yaml                   # set llm.model / llm.base_url, lists, mode, categories
-export OPENAI_API_KEY=...             # or whatever llm.api_key_env names
-uv run dnsgate serve -c policy.yaml
-dig @127.0.0.1 -p 5353 example.com
-```
+dnsgate reads pages chosen by attackers and sends data to an LLM provider, so it has risks a
+plain blocklist doesn't. The threat model covers two attackers: **site operators** (prompt
+injection, cloaking, pointing a domain at your internal network) and a **curious LLM
+provider** (what it learns about your browsing). Defences in place include an untrusted-input
+fence around page text, blocking decided by policy instead of the model, and a fetcher that
+refuses internal addresses. Known gaps are listed honestly, e.g. the first visit to a new
+phishing site can get through in `hold` mode if the LLM is slow.
 
-Any OpenAI-compatible endpoint works (`llm.base_url`); provider-specific request options go in
-`llm.params`. Without `llm.model` the gateway is a plain list-based filter.
+Full analysis: **[docs/threat-model.md](docs/threat-model.md)**.
 
-Other commands:
+## Documentation
 
-| Command | Purpose |
+| Document | What's in it |
 |---|---|
-| `dnsgate classify DOMAIN` | one-off verdict, bypassing lists and cache |
-| `dnsgate eval eval/data/dataset.csv` | precision / recall / FPR, LLM latency and token usage over a labelled `domain,label` CSV |
-| `dnsgate injection eval/injection_cases.yaml` | whether prompt-injection pages flip the verdict |
-| `dnsgate bench DOMAINS --server HOST:PORT` | DNS latency of a running server (run against the gateway and the upstream to compare) |
-
-## Security notes
-
-- **Prompt injection**: page text is fenced with a per-request random tag and declared
-  untrusted; the block decision is derived from the category, not from model output fields.
-- **SSRF / DNS rebinding**: the fetcher resolves through the upstream (not through the gateway
-  itself) and refuses private, loopback and link-local addresses, so a domain pointed at
-  `192.168.1.1` cannot make the gateway read an internal page and send it to the LLM provider.
-- **Fail behaviour**: LLM errors are not cached and back off for 60 s; answers allowed before a
-  verdict exists get a 30 s TTL so clients re-ask soon.
-- **Known limits**: cloaking (serving crawlers a clean page), phishing hosted under a top-list
-  registrable domain, and DoH/DoT clients that bypass the gateway entirely.
+| [usage.md](docs/usage.md) | setup, configuration files, commands, clearing the cache, evaluation |
+| [design.md](docs/design.md) | the decision pipeline, how the LLM is used, safe fetching, hostnames vs registrable domains |
+| [threat-model.md](docs/threat-model.md) | attackers, attacks, defences, gaps, out of scope |
+| [case-studies.md](docs/case-studies.md) | misclassified domains we found by hand and what we changed |
+| [research.md](docs/research.md) | literature, market data sources, baselines, evaluation workflows |
+| [backlog.md](docs/backlog.md) | ideas not yet scheduled |
+| [minor-issues.md](docs/minor-issues.md) | small code notes |
+| [AGENTS.md](AGENTS.md) | onboarding notes for new contributors and coding agents |
 
 ## Development
 

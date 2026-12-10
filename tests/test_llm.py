@@ -3,7 +3,7 @@ import re
 import pytest
 
 from dnsgate.config import DEFAULT_CATEGORIES
-from dnsgate.llm import JudgeError, LLMJudge, build_messages, parse_reply
+from dnsgate.llm import INVALID_REPLY, JudgeError, LLMJudge, build_messages, parse_reply
 from dnsgate.store import Store
 
 from .fakes import FakeOpenAI
@@ -31,6 +31,13 @@ async def test_block_follows_category_and_usage_is_logged():
         "SELECT prompt_tokens, completion_tokens FROM llm_usage"
     ).fetchall() == [(120, 30)]
     assert judge.client.requests[0]["temperature"] == 0
+
+
+async def test_usage_write_failure_keeps_the_verdict():
+    store = Store()
+    store.db.execute("DROP TABLE llm_usage")  # every usage write now fails
+    judge = make_judge({"category": "phishing", "confidence": 0.95, "reason": "x"}, store)
+    assert (await judge.judge("bank-login.xyz", None)).block
 
 
 async def test_model_cannot_override_block_decision():
@@ -63,3 +70,10 @@ def test_page_content_is_fenced_with_unguessable_tag():
     assert f"<{tag}>" in messages[0]["content"]
     assert user.endswith(f"{attack}\n</{tag}>")
     assert build_messages("p", DEFAULT_CATEGORIES, "evil.com", attack)[1]["content"] != user
+
+
+@pytest.mark.parametrize("content", ["not json", '{"category": "verified_partner"}'])
+async def test_reply_outside_the_format_blocks(content):
+    # A page that makes the model break the format must not end up allowed.
+    verdict = await make_judge(content).judge("x.com", "page text")
+    assert verdict.block and verdict.category == INVALID_REPLY

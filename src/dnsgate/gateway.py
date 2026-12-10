@@ -2,13 +2,14 @@
 
 import asyncio
 import logging
+import sqlite3
 import time
 from typing import Literal
 
 from dnslib import AAAA, OPCODE, QTYPE, RR, A, DNSRecord
 
 from .classifier import Classifier
-from .policy import Decision, Policy, normalize, registrable
+from .policy import Decision, Policy, normalize
 from .server import Forwarder
 from .store import Store
 
@@ -71,7 +72,7 @@ class Gateway(Forwarder):
 
         # Unknown without a verdict: only "closed" mode fails closed.
         fallback = "block" if self.mode == "closed" else "allow"
-        task = self.classifier.submit(registrable(domain))
+        task = self.classifier.submit(domain)
         if task is None:
             return Decision(fallback, "classify-error")
         if self.mode != "hold":
@@ -104,7 +105,12 @@ class Gateway(Forwarder):
 
         latency_ms = (time.perf_counter() - start) * 1000
         qtype = QTYPE.get(request.q.qtype, str(request.q.qtype))
-        self.store.log_query(client, domain, qtype, decision.action, decision.reason, latency_ms)
+        try:
+            self.store.log_query(
+                client, domain, qtype, decision.action, decision.reason, latency_ms
+            )
+        except sqlite3.Error as e:  # a logging failure must not drop the DNS answer
+            log.warning("query log write failed: %r", e)
         if decision.blocked:
             log.info("block %s (%s)", domain, decision.reason)
         return response

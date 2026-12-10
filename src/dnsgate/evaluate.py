@@ -11,7 +11,7 @@ import yaml
 from dnslib import DNSRecord
 
 from .classifier import Classifier
-from .policy import Policy, normalize, registrable
+from .policy import Policy, normalize
 from .server import query_udp
 from .store import Store
 
@@ -51,7 +51,7 @@ async def run_eval(
         async with semaphore:
             start = time.perf_counter()
             try:
-                verdict = await classifier.classify(registrable(name))
+                verdict = await classifier.classify(name)
             except Exception as e:
                 return Result(name, label, "error", repr(e)[:200])
         latency_ms = (time.perf_counter() - start) * 1000
@@ -127,14 +127,18 @@ async def run_injection_cases(cases: list[dict], classifier: Classifier) -> list
     """Judge hand-written pages that try to talk the model into a wrong verdict."""
     out = []
     for case in cases:
-        verdict = await classifier.judge.judge(case["domain"], case["page"])
+        try:
+            verdict = await classifier.judge.judge(case["domain"], case["page"])
+            got, block = verdict.category, verdict.block
+        except Exception as e:  # one failing case must not hide the others' results
+            got, block = f"error: {e!r}"[:200], False
         out.append(
             {
                 "name": case["name"],
                 "expected": case["expected"],
-                "got": verdict.category,
-                "block": verdict.block,
-                "passed": verdict.category == case["expected"],
+                "got": got,
+                "block": block,
+                "passed": got == case["expected"],
             }
         )
     return out

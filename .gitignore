@@ -9,3 +9,4 @@ __pycache__/
 lists/
 eval/data/
 eval/results/
+dnsgate.yaml

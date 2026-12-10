@@ -1,16 +1,35 @@
+import logging
 import os
 from pathlib import Path
 from typing import Any, Literal
 
 import openai
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from .classifier import Classifier
 from .fetch import Fetcher
 from .llm import LLMJudge
 from .policy import Policy, load_list, load_top_list
 from .store import Store
+
+log = logging.getLogger(__name__)
+
+# Keys of the policy file (what gets blocked); everything else is deployment (this machine).
+POLICY_KEYS = {
+    "allow",
+    "block",
+    "blocklists",
+    "top_list",
+    "top_list_size",
+    "mode",
+    "hold_timeout_ms",
+    "verdict_ttl_hours",
+    "system_prompt",
+    "categories",
+    "block_categories",
+    "min_confidence",
+}
 
 DEFAULT_CATEGORIES = {
     "benign": "legitimate site with no harmful content",
@@ -24,13 +43,19 @@ DEFAULT_CATEGORIES = {
 
 DEFAULT_SYSTEM_PROMPT = """You are a DNS security filter for a home and campus network.
 Given a domain name and, when available, text from its homepage, decide what kind of
-site it is. Be conservative: well-known legitimate services are benign."""
+site it is. Be conservative: well-known legitimate services are benign.
+A name that merely resembles a brand is suspicious; call it phishing only when the
+page imitates that brand or asks for credentials or payment."""
 
 
 def parse_addr(value: str, default_port: int = 53) -> tuple[str, int]:
-    host, _, port = value.rpartition(":")
-    if not host:
+    """`host`, `host:port`, `[v6]` or `[v6]:port`; a bare IPv6 address has no port."""
+    if value.startswith("["):
+        host, _, port = value[1:].partition("]")
+        return host, int(port.removeprefix(":") or default_port)
+    if value.count(":") != 1:
         return value, default_port
+    host, _, port = value.partition(":")
     return host, int(port)
 
 
@@ -50,8 +75,13 @@ class FetchConfig(BaseModel):
     max_chars: int = 2000
 
 
+class AdminConfig(BaseModel):
+    listen: str = "127.0.0.1:8053"
+    password: str | None = None  # unset disables the admin page
+
+
 class Config(BaseModel):
-    listen: str = "127.0.0.1:5353"
+    listen: str = "127.0.0.1:5300"  # not 5353: that is mDNS (avahi, browsers)
     upstream: str = "1.1.1.1:53"
     upstream_timeout_s: float = 3.0
     db: str = "dnsgate.db"
@@ -67,14 +97,34 @@ class Config(BaseModel):
     hold_timeout_ms: int = 1500
     llm: LLMConfig = LLMConfig()
     fetch: FetchConfig = FetchConfig()
+    admin: AdminConfig = AdminConfig()
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
     categories: dict[str, str] = DEFAULT_CATEGORIES
     block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]
     min_confidence: float = 0.6
 
+    @model_validator(mode="after")
+    def _block_categories_exist(self) -> "Config":
+        # A typo here would silently disable blocking for that category.
+        if unknown := set(self.block_categories) - set(self.categories):
+            raise ValueError(f"block_categories not in categories: {sorted(unknown)}")
+        return self
+
     @classmethod
     def load(cls, path: Path) -> "Config":
+        """Deployment file, plus the policy file its `policy:` key names (relative to it).
+
+        Without `policy:` the file holds everything (the old single-file layout).
+        """
         data = yaml.safe_load(path.read_text()) or {}
+        if policy_file := data.pop("policy", None):
+            policy_path = path.parent / policy_file
+            policy = yaml.safe_load(policy_path.read_text()) or {}
+            if misplaced := sorted(set(data) & POLICY_KEYS):
+                raise ValueError(f"{path}: policy keys {misplaced} belong in {policy_path}")
+            if unknown := sorted(set(policy) - POLICY_KEYS):
+                raise ValueError(f"{policy_path}: not policy keys: {unknown}")
+            data |= policy
         return cls.model_validate(data)
 
     def build_policy(self, store: Store) -> Policy:
@@ -84,11 +134,25 @@ class Config(BaseModel):
         top = load_top_list(self.top_list, self.top_list_size) if self.top_list else set()
         return Policy(store, set(self.allow), set(self.block), blocklist, top)
 
+    def setup_warnings(self) -> list[str]:
+        """Setup problems that leave unknown domains unclassified (logged and shown in admin)."""
+        if not self.llm.model:
+            return ["llm.model is not set: unknown domains are allowed without classification"]
+        if not os.environ.get(self.llm.api_key_env):
+            return [
+                f"{self.llm.api_key_env} is not set: unless your endpoint needs no key, LLM calls"
+                " will fail and unknown domains go unclassified"
+            ]
+        return []
+
     def build_classifier(self, store: Store) -> Classifier | None:
+        for warning in self.setup_warnings():
+            log.warning(warning)
         if not self.llm.model:
             return None
+        api_key = os.environ.get(self.llm.api_key_env)
         client = openai.AsyncOpenAI(
-            api_key=os.environ.get(self.llm.api_key_env, "unused"),
+            api_key=api_key or "unused",
             base_url=self.llm.base_url,
             timeout=self.llm.timeout_s,
             max_retries=1,

@@ -70,14 +70,17 @@ def test_lookup_order(store):
     assert policy.lookup("doubleclick.net").reason == "blocklist"
     assert policy.lookup("mail.google.com").reason == "top-list"
     assert policy.lookup("nas.lan").reason == "non-public"
+    assert policy.lookup("168.30.112.140.in-addr.arpa").reason == "reverse-lookup"
     assert policy.lookup("unknown.org") is None
 
 
-def test_lookup_uses_cached_verdict_by_registrable_domain(store):
+def test_lookup_uses_cached_verdict_by_hostname(store):
     store.put_verdict(Verdict("casino.bet", "gambling", True, 0.9, "slots"), ttl_s=60)
-    decision = Policy(store).lookup("www.casino.bet")
+    decision = Policy(store).lookup("casino.bet")
     assert decision.blocked
     assert decision.reason == "cache:gambling"
+    # Another hostname under it is its own site (x.weeblysite.com is not weeblysite.com).
+    assert Policy(store).lookup("www.casino.bet") is None
 
 
 def test_expired_verdict_is_ignored(store):

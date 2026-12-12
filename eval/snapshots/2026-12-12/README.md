@@ -11,3 +11,4 @@ changes hourly, so these datasets cannot be rebuilt; re-run against them instead
 | `vertex/dataset.csv` | 231 phishing + 250 benign, `build_dataset.py --per-class 250` |
 | `vertex/<model>.{csv,json}` | `dnsgate eval` on Vertex AI, concurrency 8. Token counts in the JSON leave out thinking tokens (fixed later) |
 | `vertex/baseline.csv` | `eval/baseline.py`: answers from 1.1.1.1 and four filtering resolvers |
+| `vertex/gemini-3.5-flash-lite-confidence.{csv,json}` | Flash-Lite re-run in the evening with the model's confidence per domain, for threshold what-ifs |

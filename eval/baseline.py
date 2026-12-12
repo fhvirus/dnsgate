@@ -41,7 +41,8 @@ async def resolve(server: tuple[str, str], name: str) -> str:
         try:
             reply = await dns.asyncquery.tls(query, ip, timeout=6, server_hostname=hostname)
             break
-        except (OSError, dns.exception.DNSException):
+        # EOFError: the server closed the TLS stream mid-reply (seen on a recheck).
+        except (OSError, EOFError, dns.exception.DNSException):
             continue
     else:
         return "err"

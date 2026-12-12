@@ -124,3 +124,24 @@ count: 215 of 231 phishing, 217 of 250 benign.
   feed, which this setup cannot show; that is the lead-time experiment in the README TODO.
 - Our false-positive rate is the weak point: about 1 in 5 unknown benign names, against
   almost none for list-based resolvers.
+
+### Confidence threshold for `suspicious` (what-if)
+
+Flash-Lite 3.5 re-run on the same dataset (12/12 evening, pages re-fetched; recall 93.9%, FPR
+25.6%), now with the model's confidence in the per-domain output
+(`eval/snapshots/2026-12-12/vertex/gemini-3.5-flash-lite-confidence.csv`). Blocking
+`suspicious` only at or above a threshold, other categories unchanged at `min_confidence` 0.6:
+
+| `suspicious` threshold | Recall | FPR | Precision |
+|---|---|---|---|
+| 0.6 (current) | 93.9% | 25.6% | 77.2% |
+| 0.8 | 93.9% | 22.4% | 79.5% |
+| **0.85** | **91.3%** | **12.4%** | **87.2%** |
+| 0.9 | 85.7% | 10.8% | 88.0% |
+| never block | 77.9% | 9.2% | 88.7% |
+
+- The model rates benign names it calls `suspicious` mostly 0.80 (25 of 41) and phishing
+  mostly 0.85–0.90, so 0.85 halves the FPR for 2.6 points of recall.
+- Tuned on the data it is measured on, and the model's confidence comes in coarse steps
+  (0.80, 0.85, ...): the gap could move with another model or prompt. Check on a fresh
+  dataset before relying on it.

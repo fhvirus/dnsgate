@@ -24,6 +24,7 @@ class Result:
     reason: str  # policy reason, "llm", or error text
     category: str = ""
     latency_ms: float = 0.0
+    confidence: float | None = None  # LLM verdicts only; lets thresholds be tried offline
 
 
 def load_dataset(path: Path) -> list[tuple[str, str]]:
@@ -56,7 +57,7 @@ async def run_eval(
                 return Result(name, label, "error", repr(e)[:200])
         latency_ms = (time.perf_counter() - start) * 1000
         action = "block" if verdict.block else "allow"
-        return Result(name, label, action, "llm", verdict.category, latency_ms)
+        return Result(name, label, action, "llm", verdict.category, latency_ms, verdict.confidence)
 
     return await asyncio.gather(*(one(d, label) for d, label in rows))
 
@@ -112,10 +113,20 @@ def write_results(results: list[Result], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["domain", "label", "action", "reason", "category", "latency_ms"])
+        writer.writerow(
+            ["domain", "label", "action", "reason", "category", "latency_ms", "confidence"]
+        )
         for r in results:
             writer.writerow(
-                [r.domain, r.label, r.action, r.reason, r.category, f"{r.latency_ms:.1f}"]
+                [
+                    r.domain,
+                    r.label,
+                    r.action,
+                    r.reason,
+                    r.category,
+                    f"{r.latency_ms:.1f}",
+                    "" if r.confidence is None else f"{r.confidence:.2f}",
+                ]
             )
 
 

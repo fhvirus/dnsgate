@@ -1,7 +1,8 @@
 # Evaluation results
 
 Recorded results of `dnsgate eval`, `injection` and `bench` ([how to run](usage.md#evaluation)).
-Raw per-domain CSVs stay in the git-ignored `eval/results/`.
+Datasets and per-domain results are kept in [eval/snapshots/](../eval/snapshots/), since the
+OpenPhish feed cannot be rebuilt later.
 
 ## 2026-12-12: Gemini 3.5 Flash-Lite (free tier)
 

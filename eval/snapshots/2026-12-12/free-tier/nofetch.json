@@ -1,0 +1,38 @@
+{
+  "total": 200,
+  "errors": 0,
+  "by_reason": {
+    "llm": 199,
+    "non-public": 1
+  },
+  "confusion": {
+    "tp": 94,
+    "fp": 24,
+    "tn": 76,
+    "fn": 6
+  },
+  "precision": 0.7966,
+  "recall": 0.94,
+  "f1": 0.8624,
+  "fpr": 0.24,
+  "llm_category_accuracy": 0.6482,
+  "llm_latency_ms": {
+    "mean": 628.5,
+    "p50": 490.8,
+    "p95": 895.6
+  },
+  "retry_tokens": {
+    "calls": 170,
+    "prompt": 55294,
+    "completion": 6708,
+    "prompt_per_call": 325.3,
+    "completion_per_call": 39.5
+  },
+  "original_tokens": {
+    "calls": 29,
+    "prompt": 9409,
+    "completion": 1185,
+    "prompt_per_call": 324.4,
+    "completion_per_call": 40.9
+  }
+}

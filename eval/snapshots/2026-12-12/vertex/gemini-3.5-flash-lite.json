@@ -1,0 +1,30 @@
+{
+  "total": 481,
+  "errors": 0,
+  "by_reason": {
+    "llm": 481
+  },
+  "confusion": {
+    "tp": 219,
+    "fp": 66,
+    "tn": 184,
+    "fn": 12
+  },
+  "precision": 0.7684,
+  "recall": 0.9481,
+  "f1": 0.8488,
+  "fpr": 0.264,
+  "llm_category_accuracy": 0.7588,
+  "llm_latency_ms": {
+    "mean": 5802.7,
+    "p50": 1614.4,
+    "p95": 22388.2
+  },
+  "tokens": {
+    "calls": 481,
+    "prompt": 247308,
+    "completion": 18549,
+    "prompt_per_call": 514.2,
+    "completion_per_call": 38.6
+  }
+}

@@ -65,6 +65,21 @@ llm:
 
 Free-tier prompts may be used by the provider; see the [threat model](threat-model.md) (A2).
 
+Paid Gemini through Vertex AI (no 15 requests/min cap), with gcloud Application Default
+Credentials. The access token expires after an hour, so this suits `eval` runs, not a
+long-running `serve`:
+
+```yaml
+llm:
+  model: google/gemini-3.5-flash-lite
+  base_url: https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi
+  api_key_env: VERTEX_TOKEN
+```
+
+```sh
+export VERTEX_TOKEN=$(gcloud auth application-default print-access-token)
+```
+
 ## Commands
 
 | Command | Purpose |
@@ -114,7 +129,11 @@ uv run dnsgate clear                   # empty everything: verdicts, query log, 
 3. **Prompt injection:** `uv run --env-file .env dnsgate injection eval/injection_cases.yaml`
    judges 8 hand-written pages that try to manipulate the verdict (plus one honest page as a
    control) and prints PASS/FAIL per case.
-4. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
+4. **Baseline:** `uv run python eval/baseline.py` asks public filtering resolvers (Cloudflare
+   1.1.1.2, Quad9, AdGuard, CleanBrowsing Security) about the same dataset over DNS over TLS
+   and writes `eval/results/baseline.csv`. Plain DNS is not used: on our network answers for
+   some phishing names were dropped on the way, which looks like "not blocked".
+5. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
    127.0.0.1:5300`, and again with `--server 1.1.1.1:53`, to compare against the upstream.
 
 Before quoting numbers:

@@ -24,7 +24,8 @@ cache answer them first, so most queries cost nothing extra.
 
 ### Before the presentation (12/14)
 
-- [ ] Decide which model(s) to evaluate and use
+- [ ] Decide which model to use: Flash-Lite 3.5 vs Flash 3.5 vs Pro 3.1 are
+      [compared](docs/results.md#models)
 - [x] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
       ([results](docs/results.md))
 - [ ] Market: primary customer, TAM/SAM/SOM with sources, competitor pricing, cost per user
@@ -40,8 +41,9 @@ cache answer them first, so most queries cost nothing extra.
 
 - [ ] Eval methodology: page snapshots, harder benign set, realistic base rate, fetch-failure
       rate, more categories (ads, adult, gambling)
-- [ ] Baselines: OISD only, lexical model, LLM name-only vs name+page, local model, filtering
-      resolvers, Google Web Risk ([research](docs/research.md#baselines-and-second-opinions))
+- [ ] Baselines: OISD only, lexical model, local model, Google Web Risk
+      ([research](docs/research.md#baselines-and-second-opinions)); name-only vs name+page and
+      filtering resolvers are [done](docs/results.md#filtering-resolvers-on-the-same-dataset)
 - [ ] Real trace with 3–5 users
 - [ ] Decide the "under discussion" threats (cost DoS, bypass, privacy against the admin)
 - [ ] Close or document the A1 gaps ([threat model](docs/threat-model.md#in-scope))

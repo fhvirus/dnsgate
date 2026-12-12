@@ -59,3 +59,59 @@ Tranco top list enabled, against Cloudflare 1.1.1.1 as the plain baseline.
 
 Known names cost about 1 ms over the upstream. The first query for an unknown name waits for
 the verdict, capped by `hold_timeout_ms`.
+
+## 2026-12-12: model comparison on Vertex AI, and filtering-resolver baseline
+
+Setup: same pipeline and policy as above, through Vertex AI's OpenAI-compatible endpoint (paid,
+no rate-limit errors, concurrency 8). Larger dataset built the same day:
+`build_dataset.py --per-class 250` gives 231 phishing (all OpenPhish had outside the top 10k)
+and 250 benign. Each model run fetched the pages itself, so pages may differ slightly between
+runs.
+
+### Models
+
+| | Flash-Lite 3.5 | Flash-Lite 3.5, name only | Flash 3.5 | Pro 3.1 (preview) |
+|---|---|---|---|---|
+| Recall | **94.8%** | 94.4% | 92.2% | 92.2% |
+| False-positive rate | 26.4% | 30.4% | **18.8%** | 20.4% |
+| Precision | 76.8% | 74.1% | **81.9%** | 80.7% |
+| Category accuracy | 75.9% | 62.2% | **77.8%** | 74.8% |
+| If `suspicious` did not block: recall / FPR | 79.2% / 9.2% | 54.5% / 7.6% | 77.5% / 11.2% | 75.3% / 11.2% |
+| Latency p50 (fetch + LLM) | 1.6 s | 0.8 s | 2.7 s | 5.2 s |
+
+- Bigger models did not catch more phishing; they mostly flag fewer benign names
+  `suspicious` (Flash-Lite 43, Flash 19). Flash-Lite with the page is the best value.
+- The page matters more than the model: name-only Flash-Lite keeps recall only by calling
+  everything `suspicious`; its category accuracy drops from 76% to 62%.
+- Of Flash-Lite's 66 false positives, 43 are `suspicious` and 9 `ads_tracking`. 33 benign
+  names do not even resolve (nameserver and CDN hosts with no website); on the 217 that
+  resolve, its FPR is 18.9%.
+- Latency here includes fetching (timeout 10 s); p95 is 22–28 s for every model because of
+  slow or dead phishing hosts. Clients never wait that long: `hold_timeout_ms` caps it.
+
+Cost, Flash-Lite 3.5 on Vertex (global, standard: $0.30 / 1M input, $2.50 / 1M output tokens):
+514 input + 39 output tokens per call is about **$0.00025 per new hostname, $0.25 per 1,000**.
+Each hostname is judged once per `verdict_ttl_hours` (24 h) and top-listed sites never reach
+the LLM. Flash and Pro bill thinking tokens as output, which `llm_usage` does not record yet,
+so their cost is not estimated here.
+
+### Filtering resolvers on the same dataset
+
+`eval/baseline.py`, over DNS over TLS. Only names the unfiltered reference (1.1.1.1) resolves
+count: 215 of 231 phishing, 217 of 250 benign.
+
+| Resolver | Phishing blocked | Benign blocked |
+|---|---|---|
+| Cloudflare 1.1.1.2 (malware) | **88.4%** | 0.5% |
+| Quad9 9.9.9.9 | 13.5% | 0% |
+| AdGuard 94.140.14.14 | 14.9% | 3.7% (ads/trackers) |
+| CleanBrowsing Security | 12.1% | 0% |
+| dnsgate, Flash-Lite 3.5 | **94.4%** | 18.9% |
+| Cloudflare 1.1.1.2 **then** dnsgate | 97.7% | 18.9% |
+
+- Cloudflare's filter already knows most of this feed: OpenPhish is public and the URLs were
+  hours old. Of the 25 live phishing names Cloudflare missed, dnsgate blocked 20.
+- This dataset measures known phishing. dnsgate's case is the gap before a domain reaches any
+  feed, which this setup cannot show; that is the lead-time experiment in the README TODO.
+- Our false-positive rate is the weak point: about 1 in 5 unknown benign names, against
+  almost none for list-based resolvers.

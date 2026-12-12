@@ -133,7 +133,12 @@ uv run dnsgate clear                   # empty everything: verdicts, query log, 
    1.1.1.2, Quad9, AdGuard, CleanBrowsing Security) about the same dataset over DNS over TLS
    and writes `eval/results/baseline.csv`. Plain DNS is not used: on our network answers for
    some phishing names were dropped on the way, which looks like "not blocked".
-5. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
+5. **Lead time:** `eval/leadtime.py` checks whether dnsgate blocks fresh phishing before
+   the filtering resolvers do. `poll` takes domains new to the OpenPhish feed and records
+   dnsgate's verdict and the filters' answers at once; `recheck` asks the filters again; `report`
+   prints how many hours each filter took to catch up. The feed adds only a few domains an
+   hour, so run `poll` every 20 minutes and `recheck` every few hours for a day or two.
+6. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
    127.0.0.1:5300`, and again with `--server 1.1.1.1:53`, to compare against the upstream.
 
 Before quoting numbers:

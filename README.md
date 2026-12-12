@@ -35,7 +35,8 @@ cache answer them first, so most queries cost nothing extra.
 - [ ] Demo: block, allow, cache hit, failed injection, the AT&T-on-Weebly case; backup video
 - [ ] Check the [case-study](docs/case-studies.md) changes on real browsing (LLM calls per
       hostname, false positives from script text)
-- [ ] Start the lead-time experiment: fresh phishing not yet on OISD, re-check OISD later
+- [ ] Lead-time experiment (`eval/leadtime.py`): running since 12/12 18:30 on Hyper's
+      machine until 12/14 10:00; then `report` and add to [results](docs/results.md)
 
 ### Before the final submission (12/24)
 

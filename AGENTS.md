@@ -122,11 +122,12 @@ Each of these was chosen deliberately; read the linked reasoning before changing
 - **Smallest complete change.** No options, layers or dependencies nobody asked for; mark
   deliberate shortcuts with a `shortcut: <limit>, <when to upgrade>` comment.
 
-## Current state (2026-12-09)
+## Current state (2026-12-12)
 
 - The pipeline, admin page, config split and the audit fixes (redirect SSRF, unwritable
   database, hostname budget, eval by hostname, hold timeout) are in.
-- **No evaluation has been run yet**: no `eval/data/` or `eval/results/`. This is the first
-  item in the README TODO, and the slides depend on it.
+- **First evaluation done** with Gemini 3.5 Flash-Lite: see [results](docs/results.md).
+  Most false positives are `suspicious` on hosts without a homepage. The free tier's
+  15 requests/min limit makes `eval` hit 429s above concurrency 1.
 - Open findings not yet fixed: no index on `query_log(ts)` (admin page slows as the log
   grows); see the README TODO.

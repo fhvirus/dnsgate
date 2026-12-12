@@ -25,8 +25,8 @@ cache answer them first, so most queries cost nothing extra.
 ### Before the presentation (12/14)
 
 - [ ] Decide which model(s) to evaluate and use
-- [ ] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
-      ([how](docs/usage.md#evaluation))
+- [x] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
+      ([results](docs/results.md))
 - [ ] Market: primary customer, TAM/SAM/SOM with sources, competitor pricing, cost per user
       per month
 - [ ] Literature: Bui et al. (CoNEXT 2024) and how our design responds; one slide per
@@ -126,6 +126,7 @@ Full analysis: **[docs/threat-model.md](docs/threat-model.md)**.
 | [usage.md](docs/usage.md) | setup, configuration files, commands, clearing the cache, evaluation |
 | [design.md](docs/design.md) | the decision pipeline, how the LLM is used, safe fetching, hostnames vs registrable domains |
 | [threat-model.md](docs/threat-model.md) | attackers, attacks, defences, gaps, out of scope |
+| [results.md](docs/results.md) | recorded eval, injection and latency results |
 | [case-studies.md](docs/case-studies.md) | misclassified domains we found by hand and what we changed |
 | [research.md](docs/research.md) | literature, market data sources, baselines, evaluation workflows |
 | [backlog.md](docs/backlog.md) | ideas not yet scheduled |

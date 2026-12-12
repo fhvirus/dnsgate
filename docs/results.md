@@ -90,11 +90,19 @@ runs.
 - Latency here includes fetching (timeout 10 s); p95 is 22–28 s for every model because of
   slow or dead phishing hosts. Clients never wait that long: `hold_timeout_ms` caps it.
 
-Cost, Flash-Lite 3.5 on Vertex (global, standard: $0.30 / 1M input, $2.50 / 1M output tokens):
-514 input + 39 output tokens per call is about **$0.00025 per new hostname, $0.25 per 1,000**.
+Cost per new hostname on Vertex (global, standard prices per 1M tokens, 2026-12-12). Flash and
+Pro also think before answering, billed as output; these runs did not record it, so thinking is
+the mean of 12 sampled calls per model (`llm_usage` now records it):
+
+| Model | Input / output price | Tokens per call (in / out / thinking) | Per hostname | Per 1,000 |
+|---|---|---|---|---|
+| Flash-Lite 3.5 | $0.30 / $2.50 | 514 / 39 / 0 | $0.00025 | **$0.25** |
+| Flash 3.5 | $1.50 / $9.00 | 515 / 51 / ~158 | $0.0026 | $2.6 |
+| Pro 3.1 preview | $2.00 / $12.00 | 517 / 50 / ~217 | $0.0042 | $4.2 |
+
 Each hostname is judged once per `verdict_ttl_hours` (24 h) and top-listed sites never reach
-the LLM. Flash and Pro bill thinking tokens as output, which `llm_usage` does not record yet,
-so their cost is not estimated here.
+the LLM. The whole 2026-12-12 Vertex run (4 configurations × 481 names) cost about $3.5 by
+this estimate.
 
 ### Filtering resolvers on the same dataset
 

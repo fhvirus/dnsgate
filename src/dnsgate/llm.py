@@ -94,7 +94,10 @@ class LLMJudge:
                     domain,
                     self.model,
                     resp.usage.prompt_tokens,
-                    resp.usage.completion_tokens,
+                    # Output as billed, thinking included: Gemini's OpenAI-compatible endpoint
+                    # leaves thinking out of completion_tokens (OpenAI counts it in), but every
+                    # provider counts it in total_tokens.
+                    resp.usage.total_tokens - resp.usage.prompt_tokens,
                     latency_ms,
                 )
             except sqlite3.Error as e:  # the verdict is already paid for: keep it

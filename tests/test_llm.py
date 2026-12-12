@@ -33,6 +33,16 @@ async def test_block_follows_category_and_usage_is_logged():
     assert judge.client.requests[0]["temperature"] == 0
 
 
+async def test_usage_counts_thinking_as_output():
+    store = Store()
+    judge = make_judge({"category": "benign", "confidence": 0.9, "reason": "ok"}, store)
+    judge.client.thinking_tokens = 200  # billed as output, missing from completion_tokens
+    await judge.judge("example.org", None)
+    assert store.db.execute(
+        "SELECT prompt_tokens, completion_tokens FROM llm_usage"
+    ).fetchall() == [(120, 230)]
+
+
 async def test_usage_write_failure_keeps_the_verdict():
     store = Store()
     store.db.execute("DROP TABLE llm_usage")  # every usage write now fails

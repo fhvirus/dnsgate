@@ -28,6 +28,7 @@ can register fresh domains whenever they like.
 |---|---|---|
 | Fresh domain no blocklist knows yet | LLM classifies unknown hostnames; page text includes readable strings from inline scripts, where site builders ship content as JSON | done, accuracy not yet measured |
 | Prompt injection in page text | random per-request fence, page declared untrusted; block derived from category + `min_confidence`, not from a model "block" field | done; `dnsgate injection` cases, results not yet recorded |
+| Host on a name that is itself a public suffix (any EC2 hostname under the PSL rule `*.compute-1.amazonaws.com`, a company's own PSL entry) so it looks non-public and is allowed unclassified | such names are judged as their own site; only bare TLDs and names under no known suffix count as non-public | done |
 | Slow or broken page so the first visit passes (`hold` allows after `hold_timeout_ms`, `open` always allows first) | 30 s TTL on unverdicted answers; `closed` mode blocks instead | **gap**: first visit leaks in `open`/`hold` |
 | Cloaking: clean page for our fetcher (by IP, UA, referrer, JS-only content) | browser UA; LLM can still judge the name when the page says little; readable strings from inline scripts cover builders that ship content as JSON | **gap**; fetcher IP is the gateway's and no JS runs |
 | Bait-and-switch: benign while classified, malicious afterwards | verdict TTL (`verdict_ttl_hours`, 24 h) | **gap** within the TTL |

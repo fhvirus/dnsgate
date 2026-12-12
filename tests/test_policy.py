@@ -38,6 +38,10 @@ def test_suffix_match():
         ("evil.github.io", "evil.github.io"),
         ("printer.lan", None),
         ("1.0.0.127.in-addr.arpa", None),
+        # Names that are themselves public suffixes still host sites: judge them, not allow.
+        ("reserve-online.net", "reserve-online.net"),
+        ("ec2-1-2-3-4.compute-1.amazonaws.com", "ec2-1-2-3-4.compute-1.amazonaws.com"),
+        ("com", None),
     ],
 )
 def test_registrable(domain, expected):
@@ -72,6 +76,7 @@ def test_lookup_order(store):
     assert policy.lookup("nas.lan").reason == "non-public"
     assert policy.lookup("168.30.112.140.in-addr.arpa").reason == "reverse-lookup"
     assert policy.lookup("unknown.org") is None
+    assert policy.lookup("ec2-1-2-3-4.compute-1.amazonaws.com") is None  # goes to the LLM
 
 
 def test_lookup_uses_cached_verdict_by_hostname(store):

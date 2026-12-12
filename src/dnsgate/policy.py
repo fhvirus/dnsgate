@@ -37,7 +37,16 @@ def registrable(domain: str) -> str | None:
     """eTLD+1 of a domain, or None for names outside the public DNS (lan, arpa, ...)."""
     if domain.endswith(".arpa") or domain == "arpa":
         return None
-    return _extract(domain).top_domain_under_public_suffix or None
+    ext = _extract(domain)
+    if ext.top_domain_under_public_suffix:
+        return ext.top_domain_under_public_suffix
+    # The name is itself a multi-label public suffix. Those still serve sites: a company's
+    # PSL entry (reserve-online.net) or any host under a wildcard rule such as
+    # *.compute-1.amazonaws.com (every EC2 hostname). Judge it as its own site instead of
+    # allowing it as non-public; bare TLDs (com) have no site to judge.
+    if "." in ext.suffix:
+        return domain
+    return None
 
 
 def parse_list_line(line: str) -> str | None:

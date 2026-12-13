@@ -10,3 +10,4 @@ lists/
 eval/data/
 eval/results/
 dnsgate.yaml
+.vscode/

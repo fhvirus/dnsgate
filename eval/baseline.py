@@ -27,7 +27,8 @@ FILTERS = {
     "cloudflare-security": ("1.1.1.2", "security.cloudflare-dns.com"),
     "quad9": ("9.9.9.9", "dns.quad9.net"),
     "adguard": ("94.140.14.14", "dns.adguard-dns.com"),
-    "cleanbrowsing-security": ("185.228.168.9", "security-filter-dns.cleanbrowsing.org"),
+    # The secondary address: the primary (185.228.168.9) stopped answering us on 2026-12-12.
+    "cleanbrowsing-security": ("185.228.169.9", "security-filter-dns.cleanbrowsing.org"),
 }
 # Answers some filters give instead of NXDOMAIN (block pages); extend if a run shows others.
 BLOCK_PAGE_IPS = {"0.0.0.0", "94.140.14.33", "94.140.14.35"}

@@ -123,24 +123,28 @@ def report() -> None:
     print(f"{len(hosts)} hostnames, {len(live)} resolving at first sight")
     print(f"  dnsgate blocks at first sight: {ours}/{len(live)}")
     for name in FILTERS:
-        first = sum(blocked(checks[h["host"]][0][name]) for h in live)
-        last = sum(blocked(checks[h["host"]][-1][name]) for h in live)
+        # A failed lookup ('err') says nothing about blocking: judge each filter only on the
+        # names it answered at first sight, and take its latest answer that is not an error.
+        seen = [h for h in live if checks[h["host"]][0][name] != "err"]
+        answered = {h["host"]: [c for c in checks[h["host"]] if c[name] != "err"] for h in seen}
+        first = sum(blocked(answered[h["host"]][0][name]) for h in seen)
+        last = sum(blocked(answered[h["host"]][-1][name]) for h in seen)
         # Names dnsgate blocked that this filter did not block at first sight, and when (if
         # ever) the filter caught up.
         ahead = [
             h
-            for h in live
-            if h["dnsgate_action"] == "block" and not blocked(checks[h["host"]][0][name])
+            for h in seen
+            if h["dnsgate_action"] == "block" and not blocked(answered[h["host"]][0][name])
         ]
         delays = []
         for h in ahead:
             t0 = datetime.fromisoformat(h["first_seen"])
-            hit = next((c for c in checks[h["host"]] if blocked(c[name])), None)
+            hit = next((c for c in answered[h["host"]] if blocked(c[name])), None)
             if hit is not None:
                 delays.append((datetime.fromisoformat(hit["ts"]) - t0).total_seconds() / 3600)
         caught = ", ".join(f"{d:.1f}" for d in sorted(delays)) or "-"
         print(
-            f"  {name:24} first sight {first}/{len(live)}, latest {last}/{len(live)}; "
+            f"  {name:24} first sight {first}/{len(seen)}, latest {last}/{len(seen)}; "
             f"dnsgate ahead on {len(ahead)}, filter caught up on {len(delays)} after (h): {caught}"
         )
 

@@ -1,19 +1,23 @@
 import logging
+import math
 import os
+import re
 from pathlib import Path
 from typing import Any, Literal
 
 import openai
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from .classifier import Classifier
 from .fetch import Fetcher
-from .llm import LLMJudge
+from .llm import INVALID_REPLY, LLMJudge
 from .policy import Policy, load_list, load_top_list
-from .store import Store
+from .store import PolicySettings, Store
 
 log = logging.getLogger(__name__)
+
+_CATEGORY_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
 
 # Keys of the policy file (what gets blocked); everything else is deployment (this machine).
 POLICY_KEYS = {
@@ -46,6 +50,50 @@ Given a domain name and, when available, text from its homepage, decide what kin
 site it is. Be conservative: well-known legitimate services are benign.
 A name that merely resembles a brand is suspicious; call it phishing only when the
 page imitates that brand or asks for credentials or payment."""
+
+
+def validate_policy_settings(
+    system_prompt: str,
+    categories: dict[str, str],
+    block_categories: list[str],
+    min_confidence: float,
+) -> PolicySettings:
+    """Validate and normalize the LLM policy fields shared by config loading and the admin UI."""
+    prompt = system_prompt.strip()
+    if not prompt:
+        raise ValueError("system_prompt must not be empty")
+    if not categories:
+        raise ValueError("categories must contain at least one entry")
+    cleaned_cats: dict[str, str] = {}
+    for raw_key, raw_desc in categories.items():
+        key = raw_key.strip().lower()
+        desc = raw_desc.strip()
+        if not key:
+            raise ValueError("category key must not be empty")
+        if not _CATEGORY_KEY_RE.match(key):
+            raise ValueError(f"invalid category key {raw_key!r}: use letters, digits, '_' or '-'")
+        if key == INVALID_REPLY:
+            raise ValueError(f"category key {INVALID_REPLY!r} is reserved")
+        if key in cleaned_cats:
+            raise ValueError(f"duplicate category key {key!r}")
+        if not desc:
+            raise ValueError(f"category {key!r} description must not be empty")
+        cleaned_cats[key] = desc
+
+    cleaned_blocks: list[str] = []
+    seen_blocks: set[str] = set()
+    for raw_block in block_categories:
+        key = raw_block.strip().lower()
+        if key and key not in seen_blocks:
+            seen_blocks.add(key)
+            cleaned_blocks.append(key)
+    if unknown := set(cleaned_blocks) - set(cleaned_cats):
+        raise ValueError(f"block_categories not in categories: {sorted(unknown)}")
+
+    if not math.isfinite(min_confidence) or not (0.0 <= min_confidence <= 1.0):
+        raise ValueError("min_confidence must be between 0.0 and 1.0")
+
+    return PolicySettings(prompt, cleaned_cats, cleaned_blocks, float(min_confidence))
 
 
 def parse_addr(value: str, default_port: int = 53) -> tuple[str, int]:
@@ -101,14 +149,35 @@ class Config(BaseModel):
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
     categories: dict[str, str] = DEFAULT_CATEGORIES
     block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]
-    min_confidence: float = 0.6
+    min_confidence: float = Field(default=0.6, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
-    def _block_categories_exist(self) -> "Config":
-        # A typo here would silently disable blocking for that category.
-        if unknown := set(self.block_categories) - set(self.categories):
-            raise ValueError(f"block_categories not in categories: {sorted(unknown)}")
+    def _validate_policy(self) -> "Config":
+        # A typo in block_categories would silently disable blocking for that category.
+        validated = validate_policy_settings(
+            self.system_prompt, self.categories, self.block_categories, self.min_confidence
+        )
+        self.categories = validated.categories
+        self.block_categories = validated.block_categories
         return self
+
+    def policy_settings(self) -> PolicySettings:
+        return PolicySettings(
+            self.system_prompt,
+            dict(self.categories),
+            list(self.block_categories),
+            self.min_confidence,
+        )
+
+    def apply_policy_settings(self, settings: PolicySettings) -> "Config":
+        return self.model_copy(
+            update={
+                "system_prompt": settings.system_prompt,
+                "categories": dict(settings.categories),
+                "block_categories": list(settings.block_categories),
+                "min_confidence": settings.min_confidence,
+            }
+        )
 
     @classmethod
     def load(cls, path: Path) -> "Config":

@@ -63,6 +63,20 @@ every cell HTML-escaped, no state-changing requests. Risks that remain:
   change lists, add CSRF tokens and a `Host` header check (DNS rebinding).
 - **Privacy**: the query log is per-client browsing history (see [Under discussion](#under-discussion-not-yet-decided)).
 
+**Block page** (built). Unlike the admin page it is meant for every LAN client, with no
+password: it shows why a name was blocked and records unblock requests for the admin.
+- **Attacker-controlled data**: the name comes from the `Host` header or a query parameter,
+  the note from a form; all escaped on the page and the admin page, with tests.
+- **Phishing text on a trusted page**: the page shows only the category, never the LLM's
+  explanation, which can echo the blocked site's own words ("call support at ...").
+- **Spam**: requests only for names in the query log as blocked, one per client and name, 20
+  per client, notes cut to 300 characters, request bodies capped at 4 KB.
+- **Forged requests (CSRF)**: any site a user visits could submit a request in the user's
+  name. Accepted: a request changes nothing until the admin edits the policy.
+- **Information**: anyone on the LAN can learn whether a name was blocked and its category,
+  which a DNS query already tells them; who was blocked is not shown.
+- **Grants stay manual**: the admin edits `allow`, so the page can't be used to unblock.
+
 **JavaScript rendering (if added).** A headless browser runs attacker code.
 - Chromium's own sandbox is often turned off in containers (`--no-sandbox`, running as root).
   Run the renderer non-root, sandbox on, in its own container with CPU, memory and time limits,

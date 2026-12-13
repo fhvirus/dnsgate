@@ -72,6 +72,8 @@ dig @127.0.0.1 -p 5300 example.com
 ```
 
 Open http://127.0.0.1:8053/ to see every query, whether it was allowed or blocked, and why.
+Set `block_page.listen` to show blocked users why and let them ask for access
+([usage](docs/usage.md#block-page-and-unblock-requests)).
 
 There are two config files:
 

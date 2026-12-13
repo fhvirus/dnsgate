@@ -21,6 +21,24 @@ The admin page is at http://127.0.0.1:8053/ (any username, the password from
 `admin.password`). It shows recent queries, whether each was allowed or blocked and why, and
 the LLM's confidence and explanation.
 
+### Block page and unblock requests
+
+A blocked site otherwise just fails to load, and the user can't tell why. With
+`block_page.listen` set in `dnsgate.yaml` (an IPv4 address of this machine that clients
+reach, normally port 80, which like port 53 needs root or `CAP_NET_BIND_SERVICE`):
+
+- blocked A queries are answered with that address and AAAA with NODATA, so opening a blocked
+  **http://** site shows a page saying it was blocked and why (the category, not the LLM's
+  explanation), with a form to ask for access;
+- **https://** sites can't show it (the certificate would not match; the browser reports a
+  connection error), so tell users the page's own address, e.g. http://192.168.1.2/, where
+  they can look up a site and send the same request;
+- requests appear under "Unblock requests" on the admin page. To grant one, add the name to
+  `allow` in the policy file and restart dnsgate.
+
+Anyone on the network can use the page without a password. A device can request only names
+dnsgate blocked, each once, at most 20 in all.
+
 To use the downloaded lists, set in `policy.yaml`:
 
 ```yaml
@@ -39,7 +57,7 @@ out two) would answer exactly the domains still being checked.
 
 | File | In git | Holds |
 |---|---|---|
-| `dnsgate.yaml` | no (copy of `dnsgate.example.yaml`) | **deployment**, i.e. this machine: `listen`, `upstream`, `db`, `llm` (endpoint, model, key variable), `fetch`, `admin` (address, password), and `policy:`, the path of the policy file |
+| `dnsgate.yaml` | no (copy of `dnsgate.example.yaml`) | **deployment**, i.e. this machine: `listen`, `upstream`, `db`, `llm` (endpoint, model, key variable), `fetch`, `admin` (address, password), `block_page` (address), and `policy:`, the path of the policy file |
 | `policy.yaml` | yes | **policy**, i.e. what gets blocked: `allow`, `block`, `blocklists`, `top_list`, `mode`, `hold_timeout_ms`, `verdict_ttl_hours`, `system_prompt`, `categories`, `block_categories`, `min_confidence` |
 | `.env` | no | secrets: the LLM API key |
 | `dnsgate.db`, `lists/`, `eval/data/` | no | runtime data: verdicts, query log, token usage; downloaded lists |

@@ -1,4 +1,4 @@
-"""Read-only admin page: recent queries, what was blocked and why."""
+"""Read-only admin page: recent queries, what was blocked and why, unblock requests."""
 
 import base64
 import secrets
@@ -52,6 +52,13 @@ tr.unverdicted td:nth-child(5) {{ color: #8a6100; font-weight: 600; }}
 {rows}
 </table>
 <p>Showing the latest {shown}. Refreshes every 5 s.</p>
+<h2>Unblock requests</h2>
+<p>From the block page. To allow one, add it to <code>allow</code> in the policy file and
+restart dnsgate.</p>
+<table>
+<tr><th>time</th><th>client</th><th>domain</th><th>note</th></tr>
+{requests}
+</table>
 </main>
 </body></html>"""
 
@@ -114,6 +121,16 @@ def make_app(
                 + "</tr>"
             )
 
+        requests = store.db.execute(
+            "SELECT datetime(ts, 'unixepoch', 'localtime'), client, domain, note"
+            " FROM unblock_request ORDER BY ts DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        # Notes are typed by any LAN client: escaped like everything else.
+        html_requests = [
+            "<tr>" + "".join(f"<td>{escape(str(c))}</td>" for c in r) + "</tr>" for r in requests
+        ]
+
         warnings = list(setup_warnings)
         if unverdicted:
             warnings.append(
@@ -131,6 +148,7 @@ def make_app(
             stats=stats,
             rows="\n".join(html_rows),
             shown=len(rows),
+            requests="\n".join(html_requests),
         )
         return web.Response(text=page, content_type="text/html")
 

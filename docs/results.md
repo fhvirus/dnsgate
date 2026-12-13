@@ -145,6 +145,9 @@ Flash-Lite 3.5 re-run on the same dataset (12/12 evening, pages re-fetched; reca
 - Tuned on the data it is measured on, and the model's confidence comes in coarse steps
   (0.80, 0.85, ...): the gap could move with another model or prompt. Check on a fresh
   dataset before relying on it.
+- Adopted on 2026-12-13 as `min_confidence: 0.85` for every category (simpler than a
+  `suspicious`-only threshold, and on this run the same: recall 91.3%, FPR 12.0%, precision
+  87.6%). Earlier sections were measured at 0.6.
 
 ## Lead time: dnsgate vs filtering resolvers on fresh phishing
 
@@ -208,5 +211,8 @@ Limitations:
   first sight, and its catch-up times of 19.9–24.3 h fall after a 15 h gap without data.
 - **dnsgate's timing.** For the 12:14Z batch the verdict was taken about 2.3 h after the
   filter check (a crashed poll, backfilled); for the seed it came from the afternoon eval.
+- **Threshold.** dnsgate's verdicts here used `min_confidence` 0.6; batches after
+  2026-12-13 20:00 use the new 0.85.
 - **No benign names.** This measures recall on phishing only; the false-positive rate is in
-  the evaluations above (about 1 in 5 unknown benign names at the current threshold).
+  the evaluations above (about 1 in 5 unknown benign names at `min_confidence` 0.6, 1 in 8
+  at 0.85).

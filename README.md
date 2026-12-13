@@ -50,7 +50,8 @@ cache answer them first, so most queries cost nothing extra.
 - [ ] Decide the "under discussion" threats (cost DoS, bypass, privacy against the admin)
 - [ ] Close or document the A1 gaps ([threat model](docs/threat-model.md#in-scope))
 - [ ] Document provider data retention
-- [ ] `min_confidence` for `phishing`/`malware`: decide whether to ignore it
+- [ ] Check `min_confidence: 0.85` (adopted from a what-if on the eval data) on a fresh
+      dataset
 - [ ] Code: answer private reverse zones locally, query log retention, `query_log(ts)` index,
       keep partial page on fetch timeout, IPv6 fetch, the flaky test
 - [ ] Every number in the slides reproducible from the repo; final demo video

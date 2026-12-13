@@ -27,8 +27,8 @@ so security fixes come before features.
 | `src/dnsgate/classifier.py` | background classification: in-flight dedup, concurrency limit, failure backoff, hostname budget |
 | `src/dnsgate/fetch.py` | SSRF-safe homepage fetcher and HTML-to-text (incl. strings from inline scripts) |
 | `src/dnsgate/llm.py` | prompt with untrusted-input fence, reply parsing, block decision |
-| `src/dnsgate/store.py` | SQLite: `verdict`, `query_log`, `llm_usage` |
-| `src/dnsgate/admin.py` | read-only admin page (aiohttp, Basic auth, every cell escaped) |
+| `src/dnsgate/store.py` | SQLite: `verdict`, `query_log`, `llm_usage`, `policy_override` |
+| `src/dnsgate/admin.py` | admin page: query log and live policy editor (aiohttp, Basic auth, CSRF, `Host` check, escaped HTML) |
 | `src/dnsgate/evaluate.py` | dataset eval, injection cases, DNS latency bench |
 | `eval/` | `build_dataset.py` (downloads Tranco, OISD, OpenPhish) and `injection_cases.yaml` |
 | `tests/` | pytest; `conftest.py` has a fake upstream DNS server, `fakes.py` a fake judge and OpenAI client |

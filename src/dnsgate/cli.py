@@ -58,6 +58,10 @@ def serve(config: ConfigOpt = DEFAULT_CONFIG) -> None:
     cfg = _load(config)
 
     store = Store(cfg.db)
+    default_policy = cfg.policy_settings()
+    if override := store.get_policy_override():
+        cfg = cfg.apply_policy_settings(override)
+        logging.info("loaded policy override from %s", cfg.db)
     policy = cfg.build_policy(store)
     logging.info(
         "loaded %d blocklist entries, %d top-list domains", len(policy.blocklist), len(policy.top)
@@ -87,6 +91,8 @@ def serve(config: ConfigOpt = DEFAULT_CONFIG) -> None:
                 admin_port,
                 llm if cfg.llm.model else "not configured",
                 cfg.setup_warnings(),
+                default_policy=default_policy,
+                judge=classifier.judge if classifier else None,
             )
             logging.info("admin page on http://%s:%d/", admin_host, admin_port)
         await asyncio.Event().wait()

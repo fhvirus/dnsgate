@@ -48,18 +48,21 @@ can register fresh domains whenever they like.
 
 ## Admin page and planned components (attack surface they add)
 
-**Admin page** (built, read-only). Meant to be reachable only by the DNS admin, so set up
-correctly it adds no surface reachable by LAN clients or the internet. Today: binds to
-`127.0.0.1:8053`, disabled unless `admin.password` is set (in the git-ignored `dnsgate.yaml`,
-so the password is not committed), HTTP Basic auth with a constant-time password check,
-every cell HTML-escaped, no state-changing requests. Risks that remain:
-- **Misconfiguration**: bound to `0.0.0.0`, or a weak password such as a demo value left in place.
-  Basic auth over plain HTTP sends the password in clear text, so keep it on localhost or a
-  trusted management network.
+**Admin page** (query log and live policy editor). Meant to be reachable only by the DNS
+admin, so set up correctly it adds no surface reachable by LAN clients or the internet. Today:
+binds to `127.0.0.1:8053`, disabled unless `admin.password` is set (in the git-ignored
+`dnsgate.yaml`, so the password is not committed), HTTP Basic auth with a constant-time
+password check, every cell and form value HTML-escaped, CSRF token on `POST` requests, and a
+`Host` header check (DNS rebinding defense) when bound to a specific address. Policy edits
+are stored in SQLite (`policy_override`) rather than rewriting `policy.yaml`. Risks that
+remain:
+- **Misconfiguration**: bound to `0.0.0.0` (which also relaxes the `Host` header check), or a
+  weak password such as a demo value left in place. Basic auth over plain HTTP sends the
+  password in clear text, so keep it on localhost or a trusted management network.
 - **Attacker-controlled data in the UI**: domain names and the LLM's explanation (which page
   text can influence) are shown to the admin; escaped, with a test.
-- **Attacks through the admin's browser**: harmless while the page is read-only. Once it can
-  change lists, add CSRF tokens and a `Host` header check (DNS rebinding).
+- **Attacks through the admin's browser**: mitigated by CSRF tokens on state-changing `POST`
+  routes and `Host` header validation for loopback/explicit binds.
 - **Privacy**: the query log is per-client browsing history (see [Under discussion](#under-discussion-not-yet-decided)).
 
 **JavaScript rendering (if added).** A headless browser runs attacker code.

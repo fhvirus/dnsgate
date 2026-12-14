@@ -28,8 +28,8 @@ cache answer them first, so most queries cost nothing extra.
       [compared](docs/results.md#models)
 - [x] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
       ([results](docs/results.md))
-- [ ] Market: primary customer, TAM/SAM/SOM with sources, competitor pricing, cost per user
-      per month
+- [ ] Market: primary customer, TAM/SAM/SOM with sources; competitor pricing and cost per
+      device per month (upper bound) are in [results](docs/results.md#cost-per-device-per-month)
 - [ ] Literature: Bui et al. (CoNEXT 2024) and how our design responds; one slide per
       direction in [research](docs/research.md#literature-review)
 - [ ] Demo: block, allow, cache hit, failed injection, the AT&T-on-Weebly case; backup video

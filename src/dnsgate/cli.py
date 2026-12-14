@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from . import admin, evaluate, server
+from . import admin, blockpage, evaluate, server
 from .config import Config, parse_addr
 from .gateway import Gateway
 from .policy import normalize
@@ -77,6 +77,7 @@ def serve(config: ConfigOpt = DEFAULT_CONFIG) -> None:
             classifier,
             cfg.mode,
             cfg.hold_timeout_ms / 1000,
+            block_ip=parse_addr(cfg.block_page.listen, 80)[0] if cfg.block_page.listen else None,
         )
         host, port = parse_addr(cfg.listen)
         listener = await server.start(handler, host, port)
@@ -95,6 +96,10 @@ def serve(config: ConfigOpt = DEFAULT_CONFIG) -> None:
                 judge=classifier.judge if classifier else None,
             )
             logging.info("admin page on http://%s:%d/", admin_host, admin_port)
+        if cfg.block_page.listen:
+            page_host, page_port = parse_addr(cfg.block_page.listen, 80)
+            await blockpage.start(store, page_host, page_port)
+            logging.info("block page on http://%s:%d/", page_host, page_port)
         await asyncio.Event().wait()
 
     asyncio.run(main())

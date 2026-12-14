@@ -67,6 +67,13 @@ def test_keys_in_the_wrong_file_are_rejected(tmp_path, deployment, policy, error
         Config.load(tmp_path / "d.yaml")
 
 
+@pytest.mark.parametrize("listen", ["0.0.0.0:80", "[::1]:80", "gateway.lan:80"])
+def test_block_page_needs_a_reachable_ipv4_address(listen):
+    with pytest.raises(ValidationError):
+        Config(block_page={"listen": listen})
+    assert Config(block_page={"listen": "192.168.1.2:80"}).block_page.listen
+
+
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [

@@ -1,4 +1,4 @@
-"""SQLite persistence: classification verdicts, query log, LLM token usage, policy overrides."""
+"""SQLite persistence: verdicts, query log, LLM usage, unblock requests, policy overrides."""
 
 import json
 import sqlite3
@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS llm_usage (
     prompt_tokens INTEGER NOT NULL,
     completion_tokens INTEGER NOT NULL,
     latency_ms REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS unblock_request (
+    ts REAL NOT NULL,
+    client TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    note TEXT NOT NULL,
+    PRIMARY KEY (client, domain)
 );
 CREATE TABLE IF NOT EXISTS policy_override (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -99,6 +106,14 @@ class Store:
             "INSERT INTO llm_usage VALUES (?, ?, ?, ?, ?, ?)",
             (time.time(), domain, model, prompt_tokens, completion_tokens, latency_ms),
         )
+
+    def request_unblock(self, client: str, domain: str, note: str) -> bool:
+        """Record a client's request; False if that client already asked for this domain."""
+        cur = self.db.execute(
+            "INSERT OR IGNORE INTO unblock_request VALUES (?, ?, ?, ?)",
+            (time.time(), client, domain, note),
+        )
+        return cur.rowcount == 1
 
     def clear_verdicts(self) -> None:
         self.db.execute("DELETE FROM verdict")

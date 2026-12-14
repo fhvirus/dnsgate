@@ -27,8 +27,9 @@ so security fixes come before features.
 | `src/dnsgate/classifier.py` | background classification: in-flight dedup, concurrency limit, failure backoff, hostname budget |
 | `src/dnsgate/fetch.py` | SSRF-safe homepage fetcher and HTML-to-text (incl. strings from inline scripts) |
 | `src/dnsgate/llm.py` | prompt with untrusted-input fence, reply parsing, block decision |
-| `src/dnsgate/store.py` | SQLite: `verdict`, `query_log`, `llm_usage`, `policy_override` |
-| `src/dnsgate/admin.py` | admin page: query log and live policy editor (aiohttp, Basic auth, CSRF, `Host` check, escaped HTML) |
+| `src/dnsgate/store.py` | SQLite: `verdict`, `query_log`, `llm_usage`, `unblock_request`, `policy_override` |
+| `src/dnsgate/admin.py` | admin page: query log, unblock requests, and live policy editor (aiohttp, Basic auth, CSRF, `Host` check, escaped HTML) |
+| `src/dnsgate/blockpage.py` | block page for LAN clients: why a name was blocked, unblock request form (no auth) |
 | `src/dnsgate/evaluate.py` | dataset eval, injection cases, DNS latency bench |
 | `eval/` | `build_dataset.py` (downloads Tranco, OISD, OpenPhish) and `injection_cases.yaml` |
 | `tests/` | pytest; `conftest.py` has a fake upstream DNS server, `fakes.py` a fake judge and OpenAI client |
@@ -122,11 +123,12 @@ Each of these was chosen deliberately; read the linked reasoning before changing
 - **Smallest complete change.** No options, layers or dependencies nobody asked for; mark
   deliberate shortcuts with a `shortcut: <limit>, <when to upgrade>` comment.
 
-## Current state (2026-12-09)
+## Current state (2026-12-12)
 
 - The pipeline, admin page, config split and the audit fixes (redirect SSRF, unwritable
   database, hostname budget, eval by hostname, hold timeout) are in.
-- **No evaluation has been run yet**: no `eval/data/` or `eval/results/`. This is the first
-  item in the README TODO, and the slides depend on it.
+- **First evaluation done** with Gemini 3.5 Flash-Lite: see [results](docs/results.md).
+  Most false positives are `suspicious` on hosts without a homepage. The free tier's
+  15 requests/min limit makes `eval` hit 429s above concurrency 1.
 - Open findings not yet fixed: no index on `query_log(ts)` (admin page slows as the log
   grows); see the README TODO.

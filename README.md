@@ -24,9 +24,10 @@ cache answer them first, so most queries cost nothing extra.
 
 ### Before the presentation (12/14)
 
-- [ ] Decide which model(s) to evaluate and use
-- [ ] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
-      ([how](docs/usage.md#evaluation))
+- [ ] Decide which model to use: Flash-Lite 3.5 vs Flash 3.5 vs Pro 3.1 are
+      [compared](docs/results.md#models)
+- [x] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
+      ([results](docs/results.md))
 - [ ] Market: primary customer, TAM/SAM/SOM with sources, competitor pricing, cost per user
       per month
 - [ ] Literature: Bui et al. (CoNEXT 2024) and how our design responds; one slide per
@@ -34,19 +35,22 @@ cache answer them first, so most queries cost nothing extra.
 - [ ] Demo: block, allow, cache hit, failed injection, the AT&T-on-Weebly case; backup video
 - [ ] Check the [case-study](docs/case-studies.md) changes on real browsing (LLM calls per
       hostname, false positives from script text)
-- [ ] Start the lead-time experiment: fresh phishing not yet on OISD, re-check OISD later
+- [x] Lead-time experiment (`eval/leadtime.py`), 12/12–12/14:
+      [results](docs/results.md#lead-time-dnsgate-vs-filtering-resolvers-on-fresh-phishing)
 
 ### Before the final submission (12/24)
 
 - [ ] Eval methodology: page snapshots, harder benign set, realistic base rate, fetch-failure
       rate, more categories (ads, adult, gambling)
-- [ ] Baselines: OISD only, lexical model, LLM name-only vs name+page, local model, filtering
-      resolvers, Google Web Risk ([research](docs/research.md#baselines-and-second-opinions))
+- [ ] Baselines: OISD only, lexical model, local model, Google Web Risk
+      ([research](docs/research.md#baselines-and-second-opinions)); name-only vs name+page and
+      filtering resolvers are [done](docs/results.md#filtering-resolvers-on-the-same-dataset)
 - [ ] Real trace with 3–5 users
 - [ ] Decide the "under discussion" threats (cost DoS, bypass, privacy against the admin)
 - [ ] Close or document the A1 gaps ([threat model](docs/threat-model.md#in-scope))
 - [ ] Document provider data retention
-- [ ] `min_confidence` for `phishing`/`malware`: decide whether to ignore it
+- [ ] Check `min_confidence: 0.85` (adopted from a what-if on the eval data) on a fresh
+      dataset
 - [ ] Code: answer private reverse zones locally, query log retention, `query_log(ts)` index,
       keep partial page on fetch timeout, IPv6 fetch, the flaky test
 - [ ] Every number in the slides reproducible from the repo; final demo video
@@ -67,6 +71,8 @@ dig @127.0.0.1 -p 5300 example.com
 ```
 
 Open http://127.0.0.1:8053/ to see every query, whether it was allowed or blocked, and why.
+Set `block_page.listen` to show blocked users why and let them ask for access
+([usage](docs/usage.md#block-page-and-unblock-requests)).
 
 There are two config files:
 
@@ -126,6 +132,7 @@ Full analysis: **[docs/threat-model.md](docs/threat-model.md)**.
 | [usage.md](docs/usage.md) | setup, configuration files, commands, clearing the cache, evaluation |
 | [design.md](docs/design.md) | the decision pipeline, how the LLM is used, safe fetching, hostnames vs registrable domains |
 | [threat-model.md](docs/threat-model.md) | attackers, attacks, defences, gaps, out of scope |
+| [results.md](docs/results.md) | recorded eval, injection and latency results |
 | [case-studies.md](docs/case-studies.md) | misclassified domains we found by hand and what we changed |
 | [research.md](docs/research.md) | literature, market data sources, baselines, evaluation workflows |
 | [backlog.md](docs/backlog.md) | ideas not yet scheduled |

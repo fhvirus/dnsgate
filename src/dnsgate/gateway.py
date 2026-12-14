@@ -23,13 +23,17 @@ PROVISIONAL_REASONS = {"pending", "hold-timeout", "classify-error"}
 Mode = Literal["open", "hold", "closed"]
 
 
-def block_reply(request: DNSRecord) -> bytes:
-    """Null-route A/AAAA; answer every other type (HTTPS, SVCB, ...) with NODATA."""
+def block_reply(request: DNSRecord, block_ip: str | None = None) -> bytes:
+    """Null-route A/AAAA; answer every other type (HTTPS, SVCB, ...) with NODATA.
+
+    With a block page, A points at it and AAAA gets NODATA, so browsers reach the page over
+    IPv4 instead of failing on `::` first.
+    """
     reply = request.reply()
     qname, qtype = request.q.qname, request.q.qtype
     if qtype == QTYPE.A:
-        reply.add_answer(RR(qname, QTYPE.A, rdata=A("0.0.0.0"), ttl=BLOCK_TTL))
-    elif qtype == QTYPE.AAAA:
+        reply.add_answer(RR(qname, QTYPE.A, rdata=A(block_ip or "0.0.0.0"), ttl=BLOCK_TTL))
+    elif qtype == QTYPE.AAAA and block_ip is None:
         reply.add_answer(RR(qname, QTYPE.AAAA, rdata=AAAA("::"), ttl=BLOCK_TTL))
     return reply.pack()
 
@@ -56,6 +60,7 @@ class Gateway(Forwarder):
         classifier: Classifier | None = None,
         mode: Mode = "hold",
         hold_timeout_s: float = 1.5,
+        block_ip: str | None = None,
     ):
         super().__init__(upstream, timeout)
         self.policy = policy
@@ -63,6 +68,7 @@ class Gateway(Forwarder):
         self.classifier = classifier
         self.mode = mode
         self.hold_timeout_s = hold_timeout_s
+        self.block_ip = block_ip
 
     async def decide(self, domain: str) -> Decision:
         if decision := self.policy.lookup(domain):
@@ -97,7 +103,7 @@ class Gateway(Forwarder):
         domain = normalize(str(request.q.qname))
         decision = await self.decide(domain)
         if decision.blocked:
-            response = block_reply(request)
+            response = block_reply(request, self.block_ip)
         else:
             response = await self.forward(request, data, via_tcp)
             if decision.reason in PROVISIONAL_REASONS:

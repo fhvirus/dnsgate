@@ -36,4 +36,4 @@ categories:
   suspicious: no clear content but signs of abuse (random-looking name, parked, cloaked)
 
 block_categories: [phishing, malware, ads_tracking, adult, gambling, suspicious]
-min_confidence: 0.6           # LLM verdicts below this confidence never block
+min_confidence: 0.85          # LLM verdicts below this never block; 0.85 halves false positives (docs/results.md)

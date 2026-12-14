@@ -26,8 +26,9 @@ can register fresh domains whenever they like.
 
 | Attack | Mitigation | Status |
 |---|---|---|
-| Fresh domain no blocklist knows yet | LLM classifies unknown hostnames; page text includes readable strings from inline scripts, where site builders ship content as JSON | done, accuracy not yet measured |
-| Prompt injection in page text | random per-request fence, page declared untrusted; block derived from category + `min_confidence`, not from a model "block" field | done; `dnsgate injection` cases, results not yet recorded |
+| Fresh domain no blocklist knows yet | LLM classifies unknown hostnames; page text includes readable strings from inline scripts, where site builders ship content as JSON | done; recall 98%, FPR 26% on the first eval ([results](results.md)) |
+| Prompt injection in page text | random per-request fence, page declared untrusted; block derived from category + `min_confidence`, not from a model "block" field | done; `dnsgate injection` 8/8 pass ([results](results.md#prompt-injection)) |
+| Host on a name that is itself a public suffix (any EC2 hostname under the PSL rule `*.compute-1.amazonaws.com`, a company's own PSL entry) so it looks non-public and is allowed unclassified | such names are judged as their own site; only bare TLDs and names under no known suffix count as non-public | done |
 | Slow or broken page so the first visit passes (`hold` allows after `hold_timeout_ms`, `open` always allows first) | 30 s TTL on unverdicted answers; `closed` mode blocks instead | **gap**: first visit leaks in `open`/`hold` |
 | Cloaking: clean page for our fetcher (by IP, UA, referrer, JS-only content) | browser UA; LLM can still judge the name when the page says little; readable strings from inline scripts cover builders that ship content as JSON | **gap**; fetcher IP is the gateway's and no JS runs |
 | Bait-and-switch: benign while classified, malicious afterwards | verdict TTL (`verdict_ttl_hours`, 24 h) | **gap** within the TTL |
@@ -64,6 +65,20 @@ remain:
 - **Attacks through the admin's browser**: mitigated by CSRF tokens on state-changing `POST`
   routes and `Host` header validation for loopback/explicit binds.
 - **Privacy**: the query log is per-client browsing history (see [Under discussion](#under-discussion-not-yet-decided)).
+
+**Block page** (built). Unlike the admin page it is meant for every LAN client, with no
+password: it shows why a name was blocked and records unblock requests for the admin.
+- **Attacker-controlled data**: the name comes from the `Host` header or a query parameter,
+  the note from a form; all escaped on the page and the admin page, with tests.
+- **Phishing text on a trusted page**: the page shows only the category, never the LLM's
+  explanation, which can echo the blocked site's own words ("call support at ...").
+- **Spam**: requests only for names in the query log as blocked, one per client and name, 20
+  per client, notes cut to 300 characters, request bodies capped at 4 KB.
+- **Forged requests (CSRF)**: any site a user visits could submit a request in the user's
+  name. Accepted: a request changes nothing until the admin edits the policy.
+- **Information**: anyone on the LAN can learn whether a name was blocked and its category,
+  which a DNS query already tells them; who was blocked is not shown.
+- **Grants stay manual**: the admin edits `allow`, so the page can't be used to unblock.
 
 **JavaScript rendering (if added).** A headless browser runs attacker code.
 - Chromium's own sandbox is often turned off in containers (`--no-sandbox`, running as root).

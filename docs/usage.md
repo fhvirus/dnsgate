@@ -18,8 +18,12 @@ dig @127.0.0.1 -p 5300 example.com
 ```
 
 The admin page is at http://127.0.0.1:8053/ (any username, the password from
-`admin.password`). It shows recent queries, whether each was allowed or blocked and why, and
-the LLM's confidence and explanation.
+`admin.password`). The **Queries** tab (`/`) shows recent queries, whether each was allowed
+or blocked and why, and the LLM's confidence and explanation. The **Policy** tab (`/policy`)
+lets the admin customize `system_prompt`, `categories`, `block_categories`, and
+`min_confidence` live; changes are saved in `dnsgate.db` (overriding `policy.yaml`), clear
+cached verdicts automatically, and can be reset back to `policy.yaml` defaults from the same
+page.
 
 ### Block page and unblock requests
 

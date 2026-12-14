@@ -7,7 +7,7 @@ import sqlite3
 import time
 from typing import Any
 
-from .store import Store, Verdict
+from .store import PolicySettings, Store, Verdict
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +79,12 @@ class LLMJudge:
         self.min_confidence = min_confidence
         # Extra request params (temperature, response_format, ...); providers differ.
         self.params = params or {}
+
+    def update_policy(self, settings: PolicySettings) -> None:
+        self.system_prompt = settings.system_prompt
+        self.categories = dict(settings.categories)
+        self.block_categories = set(settings.block_categories)
+        self.min_confidence = settings.min_confidence
 
     async def judge(self, domain: str, page: str | None) -> Verdict:
         start = time.perf_counter()

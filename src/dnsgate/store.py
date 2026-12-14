@@ -1,5 +1,6 @@
-"""SQLite persistence: classification verdicts, query log, LLM token usage, unblock requests."""
+"""SQLite persistence: verdicts, query log, LLM usage, unblock requests, policy overrides."""
 
+import json
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -38,6 +39,14 @@ CREATE TABLE IF NOT EXISTS unblock_request (
     note TEXT NOT NULL,
     PRIMARY KEY (client, domain)
 );
+CREATE TABLE IF NOT EXISTS policy_override (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    system_prompt TEXT NOT NULL,
+    categories_json TEXT NOT NULL,
+    block_categories_json TEXT NOT NULL,
+    min_confidence REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
 """
 
 
@@ -48,6 +57,14 @@ class Verdict:
     block: bool
     confidence: float
     reason: str
+
+
+@dataclass(frozen=True)
+class PolicySettings:
+    system_prompt: str
+    categories: dict[str, str]
+    block_categories: list[str]
+    min_confidence: float
 
 
 class Store:
@@ -97,3 +114,30 @@ class Store:
             (time.time(), client, domain, note),
         )
         return cur.rowcount == 1
+
+    def clear_verdicts(self) -> None:
+        self.db.execute("DELETE FROM verdict")
+
+    def get_policy_override(self) -> PolicySettings | None:
+        row = self.db.execute(
+            "SELECT system_prompt, categories_json, block_categories_json, min_confidence"
+            " FROM policy_override WHERE id = 1"
+        ).fetchone()
+        if row is None:
+            return None
+        return PolicySettings(row[0], json.loads(row[1]), json.loads(row[2]), float(row[3]))
+
+    def put_policy_override(self, policy: PolicySettings) -> None:
+        self.db.execute(
+            "INSERT OR REPLACE INTO policy_override VALUES (1, ?, ?, ?, ?, ?)",
+            (
+                policy.system_prompt,
+                json.dumps(policy.categories),
+                json.dumps(policy.block_categories),
+                policy.min_confidence,
+                time.time(),
+            ),
+        )
+
+    def delete_policy_override(self) -> None:
+        self.db.execute("DELETE FROM policy_override WHERE id = 1")

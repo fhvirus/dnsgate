@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from dnsgate.config import Config, parse_addr
+from dnsgate.config import Config, parse_addr, validate_policy_settings
+from dnsgate.store import PolicySettings, Store
 
 
 def test_unknown_block_category_is_rejected():
@@ -71,3 +72,52 @@ def test_block_page_needs_a_reachable_ipv4_address(listen):
     with pytest.raises(ValidationError):
         Config(block_page={"listen": listen})
     assert Config(block_page={"listen": "192.168.1.2:80"}).block_page.listen
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"system_prompt": "   "}, "system_prompt"),
+        ({"categories": {}}, "at least one"),
+        ({"categories": {"bad key": "desc"}}, "invalid category key"),
+        ({"categories": {"invalid_reply": "desc"}}, "reserved"),
+        ({"categories": {"benign": "  "}}, "description"),
+        ({"block_categories": ["missing"]}, "block_categories not in categories"),
+        ({"min_confidence": -0.1}, "min_confidence"),
+        ({"min_confidence": 1.1}, "min_confidence"),
+        ({"min_confidence": float("nan")}, "min_confidence"),
+    ],
+)
+def test_validate_policy_settings_rejects_invalid(kwargs, match):
+    base = {
+        "system_prompt": "Filter sites.",
+        "categories": {"benign": "safe", "phishing": "scam"},
+        "block_categories": ["phishing"],
+        "min_confidence": 0.6,
+    }
+    base.update(kwargs)
+    with pytest.raises(ValueError, match=match):
+        validate_policy_settings(**base)
+
+
+def test_store_policy_override_roundtrip_and_apply():
+    store = Store()
+    assert store.get_policy_override() is None
+    override = PolicySettings(
+        "Custom prompt",
+        {"benign": "safe", "social": "social networks"},
+        ["social"],
+        0.75,
+    )
+    store.put_policy_override(override)
+    loaded = store.get_policy_override()
+    assert loaded == override
+
+    cfg = Config().apply_policy_settings(loaded)
+    assert cfg.system_prompt == "Custom prompt"
+    assert cfg.categories == {"benign": "safe", "social": "social networks"}
+    assert cfg.block_categories == ["social"]
+    assert cfg.min_confidence == 0.75
+
+    store.delete_policy_override()
+    assert store.get_policy_override() is None

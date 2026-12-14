@@ -85,7 +85,8 @@ Aim for TAM -> SAM -> SOM with a cited source at every step.
   and Docker pulls as a DIY-demand proxy; government PDNS programs (NCSC, CISA) as
   evidence that institutions buy this
 - **Cost side**: our measured tokens/call x share of queries reaching the LLM x provider
-  price = cost per user per month
+  price = cost per user per month; first upper bound from published DNS figures in
+  [results](results.md#cost-per-device-per-month)
 
 ## Baselines and second opinions
 

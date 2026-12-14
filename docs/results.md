@@ -102,7 +102,31 @@ the mean of 12 sampled calls per model (`llm_usage` now records it):
 
 Each hostname is judged once per `verdict_ttl_hours` (24 h) and top-listed sites never reach
 the LLM. The whole 2026-12-12 Vertex run (4 configurations × 481 names) cost about $3.5 by
-this estimate.
+this estimate; with the confidence re-run (~$0.12) and the lead-time experiment (712 new
+hostnames, ~$0.18), all experiments together cost about **$3.8** (estimated, not read from
+the bill; the free-tier runs cost nothing).
+
+#### Cost per device per month
+
+No measurement of our own traffic yet, so this is an upper bound from published numbers:
+
+- A one-day DNS study of a campus network counted about **26 unique hostnames per
+  residential client** in a day ([Plonka & Barford, SATIN 2011](https://pages.cs.wisc.edu/~plonka/pubs/satin11_final.pdf));
+  a 2026 study of DNS logs reports 5–23 unique domains per IP address per day
+  ([Scientific Reports](https://www.nature.com/articles/s41598-026-37631-7)).
+- Assume the worst case: every one of those hostnames reaches the LLM, every day (none on the
+  top list or blocklist, no verdict shared with other clients, re-judged when the 24 h
+  verdict expires).
+
+| | Hostnames to the LLM per day | Flash-Lite 3.5 | Flash 3.5 |
+|---|---|---|---|
+| Per device, published figure | 26 | **$0.20 / month** | $2.0 / month |
+| Ten times that | 260 | $2.0 / month | $20 / month |
+
+For comparison, NextDNS Pro costs $1.99 a month for unlimited queries (its pricing page,
+December 2026). Real cost is lower than the bound:
+popular sites are allowed by the top list, and clients on one network share verdicts. The
+figures are from 2011 and from per-IP logs, so the real-trace TODO should replace them.
 
 ### Filtering resolvers on the same dataset
 

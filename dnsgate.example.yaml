@@ -32,3 +32,6 @@ fetch:                        # homepage text given to the LLM as (untrusted) ev
 admin:                        # read-only web page: query log, blocks and LLM explanations
   listen: 127.0.0.1:8053      # keep it on localhost or a management network
   password: null              # any username; set one to enable the page (dnsgate.yaml is git-ignored)
+
+block_page:                   # tells blocked users why, and lets them ask the admin to allow a site
+  listen: null                # e.g. 192.168.1.2:80, an IPv4 address clients reach; unset: blocks get 0.0.0.0

@@ -6,7 +6,7 @@ commands see [usage](usage.md); for attacks and defences see the [threat model](
 ## Pipeline
 
 ```
-client ──DNS──▶ gateway ──▶ policy ──hit──▶ allow / block (A 0.0.0.0, AAAA ::, others NODATA)
+client ──DNS──▶ gateway ──▶ policy ──hit──▶ allow / block (A 0.0.0.0 or the block page, AAAA ::, others NODATA)
                               │ miss
                               ▼
                         classifier (dedup by hostname, bounded concurrency)

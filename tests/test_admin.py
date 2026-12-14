@@ -39,3 +39,11 @@ async def test_warns_about_setup_and_unverdicted_queries():
     assert "llm.model is not set" in html
     assert "2 queries were allowed without an LLM verdict" in html
     assert '<tr class="unverdicted">' in html
+
+
+async def test_lists_unblock_requests_escaped():
+    store = Store()
+    store.request_unblock("10.0.0.4", "login.evil.com", "<img src=x onerror=alert(1)>")
+    _, html = await get(store, "secret")
+    assert "login.evil.com" in html
+    assert "<img" not in html and "&lt;img src=x" in html

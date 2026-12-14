@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 from pathlib import Path
@@ -80,6 +81,19 @@ class AdminConfig(BaseModel):
     password: str | None = None  # unset disables the admin page
 
 
+class BlockPageConfig(BaseModel):
+    listen: str | None = None  # e.g. 192.168.1.2:80; unset disables the page
+
+    @model_validator(mode="after")
+    def _routable_ipv4(self) -> "BlockPageConfig":
+        # Blocked A queries are answered with this address, so clients must be able to reach it.
+        if self.listen:
+            ip = ipaddress.ip_address(parse_addr(self.listen, 80)[0])  # ValueError if not an IP
+            if ip.version != 4 or ip.is_unspecified:
+                raise ValueError(f"block_page.listen needs the IPv4 address clients reach: {ip}")
+        return self
+
+
 class Config(BaseModel):
     listen: str = "127.0.0.1:5300"  # not 5353: that is mDNS (avahi, browsers)
     upstream: str = "1.1.1.1:53"
@@ -98,6 +112,7 @@ class Config(BaseModel):
     llm: LLMConfig = LLMConfig()
     fetch: FetchConfig = FetchConfig()
     admin: AdminConfig = AdminConfig()
+    block_page: BlockPageConfig = BlockPageConfig()
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
     categories: dict[str, str] = DEFAULT_CATEGORIES
     block_categories: list[str] = ["phishing", "malware", "ads_tracking", "adult", "gambling"]

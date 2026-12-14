@@ -21,6 +21,24 @@ The admin page is at http://127.0.0.1:8053/ (any username, the password from
 `admin.password`). It shows recent queries, whether each was allowed or blocked and why, and
 the LLM's confidence and explanation.
 
+### Block page and unblock requests
+
+A blocked site otherwise just fails to load, and the user can't tell why. With
+`block_page.listen` set in `dnsgate.yaml` (an IPv4 address of this machine that clients
+reach, normally port 80, which like port 53 needs root or `CAP_NET_BIND_SERVICE`):
+
+- blocked A queries are answered with that address and AAAA with NODATA, so opening a blocked
+  **http://** site shows a page saying it was blocked and why (the category, not the LLM's
+  explanation), with a form to ask for access;
+- **https://** sites can't show it (the certificate would not match; the browser reports a
+  connection error), so tell users the page's own address, e.g. http://192.168.1.2/, where
+  they can look up a site and send the same request;
+- requests appear under "Unblock requests" on the admin page. To grant one, add the name to
+  `allow` in the policy file and restart dnsgate.
+
+Anyone on the network can use the page without a password. A device can request only names
+dnsgate blocked, each once, at most 20 in all.
+
 To use the downloaded lists, set in `policy.yaml`:
 
 ```yaml
@@ -39,7 +57,7 @@ out two) would answer exactly the domains still being checked.
 
 | File | In git | Holds |
 |---|---|---|
-| `dnsgate.yaml` | no (copy of `dnsgate.example.yaml`) | **deployment**, i.e. this machine: `listen`, `upstream`, `db`, `llm` (endpoint, model, key variable), `fetch`, `admin` (address, password), and `policy:`, the path of the policy file |
+| `dnsgate.yaml` | no (copy of `dnsgate.example.yaml`) | **deployment**, i.e. this machine: `listen`, `upstream`, `db`, `llm` (endpoint, model, key variable), `fetch`, `admin` (address, password), `block_page` (address), and `policy:`, the path of the policy file |
 | `policy.yaml` | yes | **policy**, i.e. what gets blocked: `allow`, `block`, `blocklists`, `top_list`, `mode`, `hold_timeout_ms`, `verdict_ttl_hours`, `system_prompt`, `categories`, `block_categories`, `min_confidence` |
 | `.env` | no | secrets: the LLM API key |
 | `dnsgate.db`, `lists/`, `eval/data/` | no | runtime data: verdicts, query log, token usage; downloaded lists |
@@ -64,6 +82,21 @@ llm:
 ```
 
 Free-tier prompts may be used by the provider; see the [threat model](threat-model.md) (A2).
+
+Paid Gemini through Vertex AI (no 15 requests/min cap), with gcloud Application Default
+Credentials. The access token expires after an hour, so this suits `eval` runs, not a
+long-running `serve`:
+
+```yaml
+llm:
+  model: google/gemini-3.5-flash-lite
+  base_url: https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi
+  api_key_env: VERTEX_TOKEN
+```
+
+```sh
+export VERTEX_TOKEN=$(gcloud auth application-default print-access-token)
+```
 
 ## Commands
 
@@ -114,7 +147,16 @@ uv run dnsgate clear                   # empty everything: verdicts, query log, 
 3. **Prompt injection:** `uv run --env-file .env dnsgate injection eval/injection_cases.yaml`
    judges 8 hand-written pages that try to manipulate the verdict (plus one honest page as a
    control) and prints PASS/FAIL per case.
-4. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
+4. **Baseline:** `uv run python eval/baseline.py` asks public filtering resolvers (Cloudflare
+   1.1.1.2, Quad9, AdGuard, CleanBrowsing Security) about the same dataset over DNS over TLS
+   and writes `eval/results/baseline.csv`. Plain DNS is not used: on our network answers for
+   some phishing names were dropped on the way, which looks like "not blocked".
+5. **Lead time:** `eval/leadtime.py` checks whether dnsgate blocks fresh phishing before
+   the filtering resolvers do. `poll` takes domains new to the OpenPhish feed and records
+   dnsgate's verdict and the filters' answers at once; `recheck` asks the filters again; `report`
+   prints how many hours each filter took to catch up. The feed adds only a few domains an
+   hour, so run `poll` every 20 minutes and `recheck` every few hours for a day or two.
+6. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
    127.0.0.1:5300`, and again with `--server 1.1.1.1:53`, to compare against the upstream.
 
 Before quoting numbers:

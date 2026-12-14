@@ -21,6 +21,7 @@ lists are in [research](research.md); small code notes in [minor issues](minor-i
   - add/remove allow and block entries (needs CSRF token and `Host` check first)
   - "Something stopped working": blocks in the last N minutes for this client (from
     `query_log`), one click to allow for 1 h or for good
+  - grant or reject unblock requests from the block page in one click (today: edit `allow`)
   - filter by client and reason
   - analytics: block rate over time, by reason/category, LLM calls, tokens and cost
   - future: alerts when block rate leaves its baseline; bisect tool for breakage

@@ -152,9 +152,8 @@ Flash-Lite 3.5 re-run on the same dataset (12/12 evening, pages re-fetched; reca
 ## Lead time: dnsgate vs filtering resolvers on fresh phishing
 
 Question: when a phishing hostname first shows up, does dnsgate block it before the public
-filtering resolvers do? `eval/leadtime.py`, data as of 2026-12-13 12:00Z (20:00 Taipei) in
-[eval/snapshots/2026-12-13-leadtime/](../eval/snapshots/2026-12-13-leadtime/); the loop
-continues until 2026-12-14 10:00 +0800.
+filtering resolvers do? `eval/leadtime.py`, run from 2026-12-12 07:50Z to 2026-12-14 02:00Z
+(10:00 Taipei); data in [eval/snapshots/2026-12-14-leadtime/](../eval/snapshots/2026-12-14-leadtime/).
 
 Setup:
 
@@ -164,45 +163,49 @@ Setup:
   dnsgate (Gemini 3.5 Flash-Lite on Vertex AI, page fetched, committed `policy.yaml`).
 - `recheck` asks the filters again about every name, about every 3 h.
 - Seeded with the 231 phishing names of the 12/12 15:50 dataset (first seen 07:50Z, filters
-  checked 08:02Z). The feed then replaced itself twice: 237 new domains at 12/12 12:14Z and
-  214 at 12/13 00:31Z. Polls in between found none.
+  checked 08:02Z). The feed then replaced itself four times: 237 new domains at 12/12 12:14Z,
+  214 at 12/13 00:31Z, 77 at 12/13 12:22Z and 184 at 12/14 00:16Z. Polls in between found
+  none.
 - `first_seen` is when the name reached us through OpenPhish, so it is a lower bound on the
   name's age: it was already on a public feed.
 
-Only names the reference resolves at first sight count (657 of 682). A filter's failed
+Only names the reference resolves at first sight count (914 of 943). A filter's failed
 lookups are left out (see limitations), so its total can be lower.
 
 | | Blocked at first sight | Blocked at the latest check |
 |---|---|---|
-| **dnsgate** (Flash-Lite 3.5) | **637/657 (97.0%)** | – (judged once) |
-| Cloudflare 1.1.1.2 | 565/657 (86.0%) | 580/657 (88.3%) |
-| Quad9 | 46/657 (7.0%) | 78/657 (11.9%) |
-| AdGuard | 42/656 (6.4%) | 47/656 (7.2%) |
+| **dnsgate** (Flash-Lite 3.5) | **883/914 (96.6%)** | – (judged once) |
+| Cloudflare 1.1.1.2 | 781/914 (85.4%) | 810/914 (88.6%) |
+| Quad9 | 60/914 (6.6%) | 119/914 (13.0%) |
+| AdGuard | 47/910 (5.2%) | 62/910 (6.8%) |
 | CleanBrowsing Security | 36/451 (8.0%) | 54/451 (12.0%) |
 
 Names dnsgate blocked that the filter did not block at first sight, and how many hours after
 `first_seen` the filter was first seen blocking them:
 
-| Filter | dnsgate ahead on | Filter caught up by 12/13 12:00Z | Hours until caught up |
+| Filter | dnsgate ahead on | Filter caught up | Hours until caught up |
 |---|---|---|---|
-| Cloudflare 1.1.1.2 | 81 | 15 | 10 × 0.7, 3 × 1.4, 2.9, 6.3 |
-| Quad9 | 592 | 49 | 2 × 0.7, 22 × 6.4, 25 between 8.4 and 19.9 |
-| AdGuard | 597 | 6 | 6.3, 8.4, 4 × 24.3 |
+| Cloudflare 1.1.1.2 | 115 | 29 | 21 within 1.4, 8 between 2.9 and 23.9 |
+| Quad9 | 824 | 90 | 25 within 6.4, 65 between 8.4 and 36.2 (median 13.3) |
+| AdGuard | 835 | 16 | 1.4 to 36.2 (median 20.3) |
 | CleanBrowsing Security | 400 | 18 | 6.4, then 19.9–24.3 (see limitations) |
 
-- Cloudflare's filter already knows most names when they reach OpenPhish (82–88% per batch),
-  and catches up on a few more within hours. The other three filters block about 12% or less,
-  even a day later.
-- dnsgate blocked 40 names that no filter had blocked at any check. Cloudflare plus dnsgate
-  together blocked 646/657 (98.3%).
-- dnsgate missed 20 names, mostly judged `benign`: 9 of them Cloudflare blocked, 9 no filter
-  blocked at first sight either (some may not be phishing any more, or never were).
+- Cloudflare's filter already knows most names when they reach OpenPhish (68–91% per batch),
+  and catches up on some more within hours. The other three filters block 13% or less even
+  after a day or more.
+- dnsgate blocked 45 names that no filter had blocked at any check. Cloudflare plus dnsgate
+  together blocked 896/914 (98.0%).
+- dnsgate missed 31 names (26 judged `benign`, 5 `suspicious` below the threshold): 13 of
+  them Cloudflare blocked, 16 no filter blocked at first sight either (some may not be
+  phishing any more, or never were).
+- Batches judged at `min_confidence` 0.6 (first three): 637/657 (97.0%) blocked; at 0.85
+  (last two): 246/257 (95.7%).
 
 Limitations:
 
 - **Not zero-day.** Every name was already on a public feed when we first saw it; the filters
   may ingest OpenPhish themselves. Truly new domains (newly registered, before any feed) were
-  not measured, and OpenPhish gave only three batches in 28 h.
+  not measured, and OpenPhish gave only five batches in 42 h.
 - **Coarse timing.** A catch-up time is the first recheck that saw a block: an upper bound
   with about 3 h resolution, more where checks failed.
 - **Failed lookups.** CleanBrowsing's primary address stopped answering us from 12/12 17:16Z;
@@ -211,8 +214,10 @@ Limitations:
   first sight, and its catch-up times of 19.9–24.3 h fall after a 15 h gap without data.
 - **dnsgate's timing.** For the 12:14Z batch the verdict was taken about 2.3 h after the
   filter check (a crashed poll, backfilled); for the seed it came from the afternoon eval.
-- **Threshold.** dnsgate's verdicts here used `min_confidence` 0.6; batches after
-  2026-12-13 20:00 use the new 0.85.
+- **Threshold.** The first three batches were judged at `min_confidence` 0.6, the last two
+  at 0.85.
+- **Short follow-up for late batches.** The last recheck was at 12/14 00:25Z, nine minutes
+  after the last batch, so its "latest" is about its first sight.
 - **No benign names.** This measures recall on phishing only; the false-positive rate is in
   the evaluations above (about 1 in 5 unknown benign names at `min_confidence` 0.6, 1 in 8
   at 0.85).

@@ -35,9 +35,8 @@ cache answer them first, so most queries cost nothing extra.
 - [ ] Demo: block, allow, cache hit, failed injection, the AT&T-on-Weebly case; backup video
 - [ ] Check the [case-study](docs/case-studies.md) changes on real browsing (LLM calls per
       hostname, false positives from script text)
-- [x] Lead-time experiment (`eval/leadtime.py`): first results as of 12/13 20:00 in
-      [results](docs/results.md#lead-time-dnsgate-vs-filtering-resolvers-on-fresh-phishing); the
-      loop runs on Hyper's machine until 12/14 10:00, then update the numbers
+- [x] Lead-time experiment (`eval/leadtime.py`), 12/12–12/14:
+      [results](docs/results.md#lead-time-dnsgate-vs-filtering-resolvers-on-fresh-phishing)
 
 ### Before the final submission (12/24)
 

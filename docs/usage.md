@@ -162,6 +162,9 @@ uv run dnsgate clear                   # empty everything: verdicts, query log, 
    hour, so run `poll` every 20 minutes and `recheck` every few hours for a day or two.
 6. **Latency:** with `serve` running, `uv run dnsgate bench eval/data/dataset.csv --server
    127.0.0.1:5300`, and again with `--server 1.1.1.1:53`, to compare against the upstream.
+7. **Fetch behaviour:** `uv run python eval/fetch_behavior.py eval/data/dataset.csv` visits the
+   dataset's live phishing sites as a browser and as a bot and counts CAPTCHAs, blank pages
+   and decoys. No LLM calls.
 
 Before quoting numbers:
 

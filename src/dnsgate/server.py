@@ -129,9 +129,17 @@ class Listener:
 
 async def start(handler: Handler, host: str, port: int) -> Listener:
     loop = asyncio.get_running_loop()
-    udp, _ = await loop.create_datagram_endpoint(
-        lambda: _UDPServer(handler), local_addr=(host, port)
-    )
-    port = udp.get_extra_info("sockname")[1]
-    tcp = await asyncio.start_server(lambda r, w: _serve_tcp(handler, r, w), host, port)
-    return Listener(udp, tcp, port)
+    # Port 0: the OS picks a free UDP port whose TCP twin may be in use, so try a few.
+    for attempts_left in reversed(range(5 if port == 0 else 1)):
+        udp, _ = await loop.create_datagram_endpoint(
+            lambda: _UDPServer(handler), local_addr=(host, port)
+        )
+        bound = udp.get_extra_info("sockname")[1]
+        try:
+            tcp = await asyncio.start_server(lambda r, w: _serve_tcp(handler, r, w), host, bound)
+        except OSError:
+            udp.close()
+            if not attempts_left:
+                raise
+        else:
+            return Listener(udp, tcp, bound)

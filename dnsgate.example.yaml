@@ -29,7 +29,7 @@ fetch:                        # homepage text given to the LLM as (untrusted) ev
   max_bytes: 200000
   max_chars: 2000
 
-admin:                        # read-only web page: query log, blocks and LLM explanations
+admin:                        # web page: query log, LLM explanations, policy editor
   listen: 127.0.0.1:8053      # keep it on localhost or a management network
   password: null              # any username; set one to enable the page (dnsgate.yaml is git-ignored)
 

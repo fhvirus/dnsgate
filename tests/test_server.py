@@ -44,3 +44,21 @@ async def test_idle_tcp_connection_is_closed(monkeypatch):
         writer.close()
     finally:
         listener.close()
+
+
+async def test_random_port_is_retried_when_tcp_is_taken(upstream, monkeypatch):
+    real, calls = asyncio.start_server, []
+
+    async def taken_once(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            raise OSError(98, "address already in use")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(server.asyncio, "start_server", taken_once)
+    listener = await server.start(server.Forwarder(upstream.addr), "127.0.0.1", 0)
+    try:
+        resp = await ask(listener.port, "example.com", tcp=True)
+    finally:
+        listener.close()
+    assert len(calls) == 2 and resp.answer[0][0].address == UPSTREAM_IP

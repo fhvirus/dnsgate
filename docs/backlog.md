@@ -1,8 +1,22 @@
 # Design backlog
 
-Ideas we want but have not scheduled. Anything planned for a deadline lives in the
-[TODO in the README](../README.md#todo); move an item there when someone picks it up. Reading
-lists are in [research](research.md); small code notes in [minor issues](minor-issues.md).
+Open work first, then ideas nobody has scheduled. Reading lists are in [research](research.md);
+small code notes in [minor issues](minor-issues.md).
+
+## Not done by the final submission
+
+- Evaluation: page snapshots, harder benign set, realistic base rate, more categories (ads,
+  adult, gambling), a real trace with 3-5 users
+- Check `min_confidence: 0.85` (tuned on the eval data) on a fresh dataset with benign names
+- Baselines: OISD only, lexical model, local model, Google Web Risk
+  ([research](research.md#baselines-and-second-opinions))
+- Decide the "under discussion" threats (cost DoS, bypass, privacy against the admin) and
+  close the A1 gaps ([threat model](threat-model.md#in-scope)); document provider data retention
+- Code: answer private reverse zones locally, query log retention, `query_log(ts)` index, keep
+  the partial page on fetch timeout, IPv6 fetch
+- Warn instead of block when `suspicious` rests on the name alone
+
+## Ideas
 
 - **Look-alike domains**: deterministic check before the LLM. Compare the unknown eTLD+1
   against the top list and an admin "protected brands" list (e.g. the campus's own
@@ -15,9 +29,9 @@ lists are in [research](research.md); small code notes in [minor issues](minor-i
   (ad hosts rarely have a homepage)
 - **Setup wizard**: presets Security (default), Family (+adult, gambling),
   Privacy (+ads/tracking lists); pick LLM endpoint (cloud minimized / local); protected brands
-- **Admin page** (`src/dnsgate/admin.py`; read-only today):
+- **Admin page** (`src/dnsgate/admin.py`):
   - done: query log with allow/block filter, reason, the LLM's confidence and explanation;
-    auto-refresh
+    auto-refresh; live editor for the prompt, categories and threshold
   - add/remove allow and block entries (needs CSRF token and `Host` check first)
   - "Something stopped working": blocks in the last N minutes for this client (from
     `query_log`), one click to allow for 1 h or for good

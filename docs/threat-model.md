@@ -43,7 +43,7 @@ can register fresh domains whenever they like.
 | Visited hostnames | none: the full hostname is sent, since phishing hides in subdomains of free site builders (a fake AT&T login at `<random>.weeblysite.com` looked benign as `weeblysite.com`); top-listed sites never reach the LLM | **residual**, accepted for accuracy |
 | Who visited | no client IP, query log or timing per client is sent; verdicts are shared across clients | done |
 | Private page content | page fetched by the gateway without user cookies, so only public content is sent | done |
-| Internal names | `.lan` and other non-public names (`non-public`) and reverse lookups under `.arpa` (`reverse-lookup`) are allowed before the LLM | done; but still forwarded upstream ([TODO](../README.md#todo)) |
+| Internal names | `.lan` and other non-public names (`non-public`) and reverse lookups under `.arpa` (`reverse-lookup`) are allowed before the LLM | done; but still forwarded upstream ([backlog](backlog.md)) |
 | The network's long-tail browsing: the set of unknown domains and when they were first seen | caching (one call per hostname per TTL); local model option | **residual**; subdomains can carry identifying labels (tracking tokens, device names under dynamic DNS) |
 | Provider retention/training on requests | choose a no-training / zero-retention tier | **todo**: document per provider |
 

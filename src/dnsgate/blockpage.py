@@ -24,7 +24,8 @@ PAGE = """<!doctype html>
 body {{ font: 16px system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem;
   color: #1f2328; }}
 h1 {{ font-size: 1.4rem; }}
-.box {{ background: #fdf0ef; border-left: 4px solid #b42318; padding: .6rem 1rem; }}
+.box {{ background: #fdf0ef; border-left: 4px solid #b42318; padding: .6rem 1rem;
+  overflow-wrap: anywhere; }}
 input[type=text], textarea {{ width: 100%; box-sizing: border-box; font: inherit; }}
 button {{ font: inherit; margin-top: .5rem; }}
 </style></head><body>

@@ -126,7 +126,7 @@ No measurement of our own traffic yet, so this is an upper bound from published 
 For comparison, NextDNS Pro costs $1.99 a month for unlimited queries (its pricing page,
 December 2026). Real cost is lower than the bound:
 popular sites are allowed by the top list, and clients on one network share verdicts. The
-figures are from 2011 and from per-IP logs, so the real-trace TODO should replace them.
+figures are from 2011 and from per-IP logs, so a real trace should replace them.
 
 ### Filtering resolvers on the same dataset
 
@@ -145,7 +145,7 @@ count: 215 of 231 phishing, 217 of 250 benign.
 - Cloudflare's filter already knows most of this feed: OpenPhish is public and the URLs were
   hours old. Of the 25 live phishing names Cloudflare missed, dnsgate blocked 20.
 - This dataset measures known phishing. dnsgate's case is the gap before a domain reaches any
-  feed, which this setup cannot show; that is the lead-time experiment in the README TODO.
+  feed, which this setup cannot show; that is the [lead-time experiment](#lead-time-dnsgate-vs-filtering-resolvers-on-fresh-phishing).
 - Our false-positive rate is the weak point: about 1 in 5 unknown benign names, against
   almost none for list-based resolvers.
 
@@ -172,6 +172,8 @@ Flash-Lite 3.5 re-run on the same dataset (12/12 evening, pages re-fetched; reca
 - Adopted on 2026-12-13 as `min_confidence: 0.85` for every category (simpler than a
   `suspicious`-only threshold, and on this run the same: recall 91.3%, FPR 12.0%, precision
   87.6%). Earlier sections were measured at 0.6.
+- Counting only names that resolve (215 phishing, 217 benign), as in the resolver table: recall
+  91.2%, FPR 10.1%; Cloudflare 1.1.1.2 then dnsgate: 96.3% and 10.1%.
 
 ## Lead time: dnsgate vs filtering resolvers on fresh phishing
 

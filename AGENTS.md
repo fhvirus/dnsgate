@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Onboarding notes for new contributors and coding agents. Read this first, then the
-[README](README.md) for the TODO and [docs/](docs/) for details. Keep this file current when
+[README](README.md) and [docs/](docs/) for details. Keep this file current when
 something here stops being true.
 
 ## The project in one paragraph
@@ -47,7 +47,7 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-**Which model to use is not decided yet** (an open TODO in the README). For local testing
+The evaluated default is Gemini 3.5 Flash-Lite. For local testing
 Gemini 3.5 Flash-Lite on the free tier works through Google's OpenAI-compatible endpoint
 (`GEMINI_API_KEY` in `.env`; setup in [usage](docs/usage.md#configuration-files)). Free-tier
 rate limits are low: keep concurrency at 1–2 when evaluating.
@@ -96,8 +96,6 @@ Each of these was chosen deliberately; read the linked reasoning before changing
 - **`dnsgate classify` uses an in-memory database**, so it records no token usage.
 - **The venv may import `dnsgate` from the working tree.** When testing an older commit from
   an exported copy, set `PYTHONPATH=<copy>/src`, or you test the current code.
-- **One test is flaky** (fails about one run in several, likely port or timing related); not
-  yet identified.
 - **Tests that hit the network**: none; fetch and DNS tests use local servers on 127.0.0.1.
 
 ## Testing patterns
@@ -116,8 +114,8 @@ Each of these was chosen deliberately; read the linked reasoning before changing
 - **Commit messages:** Conventional Commits subject (`fix(fetch): ...`, `feat: ...`,
   `docs: ...`), then a body that says what was wrong and why the change is right.
 - **Keep docs in step with code**, in the same commit. The README is for humans: short, with
-  the TODO at the top. Details go to `docs/`. New ideas go to `docs/backlog.md`; scheduled work
-  goes to the README TODO.
+  the results at the top. Details go to `docs/`. Open work and ideas go to
+  `docs/backlog.md`.
 - **Don't put secrets or personal data in the repo**: keys in `.env`, admin passwords in
   `dnsgate.yaml`, both ignored.
 - **Smallest complete change.** No options, layers or dependencies nobody asked for; mark
@@ -131,4 +129,4 @@ Each of these was chosen deliberately; read the linked reasoning before changing
   Most false positives are `suspicious` on hosts without a homepage. The free tier's
   15 requests/min limit makes `eval` hit 429s above concurrency 1.
 - Open findings not yet fixed: no index on `query_log(ts)` (admin page slows as the log
-  grows); see the README TODO.
+  grows); see the [backlog](docs/backlog.md).

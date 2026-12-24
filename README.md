@@ -13,49 +13,25 @@ cache answer them first, so most queries cost nothing extra.
 
 ## Contents
 
-- [TODO](#todo)
+- [Results at a glance](#results-at-a-glance)
 - [Getting started](#getting-started)
 - [How it works](#how-it-works)
 - [Security](#security)
 - [Documentation](#documentation)
 - [Development](#development)
 
-## TODO
+## Results at a glance
 
-### Before the presentation (12/14)
+| | |
+|---|---|
+| Phishing blocked (215 live names, 2026-12-12) | **91.2%**; 96.3% together with Cloudflare 1.1.1.2 |
+| Benign names blocked (217 names) | 10.1% |
+| Fresh phishing blocked at first sight (914 names) | **96.6%**, against 85.4% for Cloudflare 1.1.1.2 and 5–8% for three other filters |
+| Prompt-injection attacks that unblocked a site | 0 of 7 |
+| Cost with Gemini 3.5 Flash-Lite | $0.25 per 1,000 new sites |
 
-- [ ] Decide which model to use: Flash-Lite 3.5 vs Flash 3.5 vs Pro 3.1 are
-      [compared](docs/results.md#models)
-- [x] Build the dataset and run `dnsgate eval`, `injection` and `bench`; record the results
-      ([results](docs/results.md))
-- [ ] Market: primary customer, TAM/SAM/SOM with sources; competitor pricing and cost per
-      device per month (upper bound) are in [results](docs/results.md#cost-per-device-per-month)
-- [ ] Literature: Bui et al. (CoNEXT 2024) and how our design responds; one slide per
-      direction in [research](docs/research.md#literature-review)
-- [ ] Demo: block, allow, cache hit, failed injection, the AT&T-on-Weebly case; backup video
-- [ ] Check the [case-study](docs/case-studies.md) changes on real browsing (LLM calls per
-      hostname, false positives from script text)
-- [x] Lead-time experiment (`eval/leadtime.py`), 12/12–12/14:
-      [results](docs/results.md#lead-time-dnsgate-vs-filtering-resolvers-on-fresh-phishing)
-
-### Before the final submission (12/24)
-
-- [ ] Eval methodology: page snapshots, harder benign set, realistic base rate, fetch-failure
-      rate, more categories (ads, adult, gambling)
-- [ ] Baselines: OISD only, lexical model, local model, Google Web Risk
-      ([research](docs/research.md#baselines-and-second-opinions)); name-only vs name+page and
-      filtering resolvers are [done](docs/results.md#filtering-resolvers-on-the-same-dataset)
-- [ ] Real trace with 3–5 users
-- [ ] Decide the "under discussion" threats (cost DoS, bypass, privacy against the admin)
-- [ ] Close or document the A1 gaps ([threat model](docs/threat-model.md#in-scope))
-- [ ] Document provider data retention
-- [ ] Check `min_confidence: 0.85` (adopted from a what-if on the eval data) on a fresh
-      dataset
-- [ ] Code: answer private reverse zones locally, query log retention, `query_log(ts)` index,
-      keep partial page on fetch timeout, IPv6 fetch, the flaky test
-- [ ] Every number in the slides reproducible from the repo; final demo video
-
-Unscheduled ideas: [design backlog](docs/backlog.md).
+How these were measured, and their limits: [results](docs/results.md). Open work:
+[backlog](docs/backlog.md).
 
 ## Getting started
 
@@ -65,12 +41,13 @@ free tier works).
 ```sh
 uv sync
 cp dnsgate.example.yaml dnsgate.yaml   # then set llm.model and admin.password in it
-echo 'OPENAI_API_KEY=...' > .env && chmod 600 .env
+echo 'OPENAI_API_KEY=...' > .env && chmod 600 .env   # the name set in llm.api_key_env
 uv run --env-file .env dnsgate serve
 dig @127.0.0.1 -p 5300 example.com
 ```
 
 Open http://127.0.0.1:8053/ to see every query, whether it was allowed or blocked, and why.
+Its Policy tab edits the prompt, categories and threshold live.
 Set `block_page.listen` to show blocked users why and let them ask for access
 ([usage](docs/usage.md#block-page-and-unblock-requests)).
 
